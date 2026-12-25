@@ -1,0 +1,1502 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "RAUS",
+  "version": "1.0",
+  "description": "See API.md for connecting, events and the internet connection."
+ },
+ "servers": [
+  {
+   "url": "https://{machine}.local:8643/v1",
+   "variables": {
+    "machine": {
+     "default": "raspberrypi"
+    }
+   }
+  }
+ ],
+ "security": [
+  {
+   "key": []
+  }
+ ],
+ "paths": {
+  "/machine": {
+   "get": {
+    "summary": "Who the machine is, your rights and the limits",
+    "description": "No right needed",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "api": {
+           "type": "string"
+          },
+          "software": {
+           "type": "string"
+          },
+          "limits": {
+           "type": "object"
+          },
+          "rights": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "seq": {
+           "type": "integer"
+          },
+          "time": {
+           "type": "string",
+           "format": "date-time"
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/status": {
+   "get": {
+    "summary": "What it is doing now",
+    "description": "Right: `status.read`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Status"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/health": {
+   "get": {
+    "summary": "Condition and errors",
+    "description": "Right: `health.read`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/batches": {
+   "get": {
+    "summary": "Results, newest first",
+    "description": "Right: `results.read`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Batch"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Start a batch, after a 5-second countdown",
+    "description": "Right: `run.start`",
+    "responses": {
+     "202": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$",
+          "description": "New for every command. The same command sent twice is done once."
+         },
+         "name": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "profile": {
+          "type": "string"
+         },
+         "settings": {
+          "$ref": "#/components/schemas/SomeSettings"
+         },
+         "external_ref": {
+          "type": "string",
+          "maxLength": 200
+         },
+         "metadata": {
+          "type": "object",
+          "description": "At most 2 kB"
+         },
+         "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At most 60 seconds ahead. Needed over the internet connection."
+         }
+        },
+        "required": [
+         "id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/batches/{id}": {
+   "get": {
+    "summary": "One result",
+    "description": "Right: `results.read`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Batch"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/batches/{id}/pictures": {
+   "get": {
+    "summary": "List of pictures of removed beans",
+    "description": "Right: `pictures.read`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Picture"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/batches/{id}/pictures/{picture}": {
+   "get": {
+    "summary": "One picture",
+    "description": "Right: `pictures.read`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "image/jpeg": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "picture",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/stop": {
+   "post": {
+    "summary": "Stop now, also during the countdown",
+    "description": "Right: `run.stop`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$",
+          "description": "New for every command. The same command sent twice is done once."
+         }
+        },
+        "required": [
+         "id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/queue": {
+   "get": {
+    "summary": "The queue",
+    "description": "Right: `status.read`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/QueueItem"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Add a batch",
+    "description": "Right: `queue.write`",
+    "responses": {
+     "201": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueueItem"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$",
+          "description": "New for every command. The same command sent twice is done once."
+         },
+         "name": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "profile": {
+          "type": "string"
+         },
+         "settings": {
+          "$ref": "#/components/schemas/SomeSettings"
+         },
+         "external_ref": {
+          "type": "string",
+          "maxLength": 200
+         },
+         "metadata": {
+          "type": "object",
+          "description": "At most 2 kB"
+         }
+        },
+        "required": [
+         "id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/queue/next": {
+   "post": {
+    "summary": "Start the next batch. item: the one you expect",
+    "description": "Right: `run.start`",
+    "responses": {
+     "202": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$",
+          "description": "New for every command. The same command sent twice is done once."
+         },
+         "item": {
+          "type": "string"
+         },
+         "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At most 60 seconds ahead. Needed over the internet connection."
+         }
+        },
+        "required": [
+         "id",
+         "item"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/queue/{id}": {
+   "patch": {
+    "summary": "Change or move your batch",
+    "description": "Right: `queue.write`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueueItem"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$",
+          "description": "New for every command. The same command sent twice is done once."
+         },
+         "name": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "profile": {
+          "type": "string"
+         },
+         "settings": {
+          "$ref": "#/components/schemas/SomeSettings"
+         },
+         "external_ref": {
+          "type": "string",
+          "maxLength": 200
+         },
+         "metadata": {
+          "type": "object",
+          "description": "At most 2 kB"
+         },
+         "position": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Remove your batch",
+    "description": "Right: `queue.write`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$",
+          "description": "New for every command. The same command sent twice is done once."
+         }
+        },
+        "required": [
+         "id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/profiles": {
+   "get": {
+    "summary": "Bean profiles",
+    "description": "Right: `status.read`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Profile"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/profiles/{id}": {
+   "put": {
+    "summary": "Make a profile, or change its name and settings. Its colour is taught at the machine",
+    "description": "Right: `profiles.write`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Profile"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$",
+          "description": "New for every command. The same command sent twice is done once."
+         },
+         "name": {
+          "type": "string"
+         },
+         "settings": {
+          "$ref": "#/components/schemas/SomeSettings"
+         }
+        },
+        "required": [
+         "id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Remove a profile",
+    "description": "Right: `profiles.write`",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$",
+          "description": "New for every command. The same command sent twice is done once."
+         }
+        },
+        "required": [
+         "id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/pair": {
+   "get": {
+    "summary": "Is the machine ready to connect something?",
+    "description": "No right needed",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "open": {
+           "type": "boolean"
+          },
+          "salt": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "machine": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "fingerprint": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   },
+   "post": {
+    "summary": "Connect an app at home",
+    "description": "No right needed",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ticket": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "rights": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "proof": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "rights",
+         "proof"
+        ]
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/pair/wait": {
+   "post": {
+    "summary": "Has the owner approved?",
+    "description": "No right needed",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "state": {
+           "enum": [
+            "waiting",
+            "approved",
+            "declined"
+           ]
+          },
+          "client": {
+           "type": "string"
+          },
+          "key": {
+           "type": "string"
+          },
+          "rights": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ticket": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ticket"
+        ]
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Settings": {
+    "type": "object",
+    "properties": {
+     "target_rate": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 45
+     },
+     "strict": {
+      "type": "number",
+      "minimum": -6,
+      "maximum": 6
+     },
+     "stop_after": {
+      "type": "number",
+      "minimum": 5,
+      "maximum": 60
+     }
+    },
+    "required": [
+     "target_rate",
+     "strict",
+     "stop_after"
+    ],
+    "additionalProperties": false
+   },
+   "SomeSettings": {
+    "type": "object",
+    "properties": {
+     "target_rate": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 45
+     },
+     "strict": {
+      "type": "number",
+      "minimum": -6,
+      "maximum": 6
+     },
+     "stop_after": {
+      "type": "number",
+      "minimum": 5,
+      "maximum": 60
+     }
+    },
+    "additionalProperties": false
+   },
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ]
+     }
+    }
+   },
+   "Batch": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "profile": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "external_ref": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "metadata": {
+      "type": "object",
+      "description": "At most 2 kB"
+     },
+     "outcome": {
+      "enum": [
+       "finished",
+       "stopped",
+       "failed",
+       null
+      ]
+     },
+     "started_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "ended_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "seconds": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "beans": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "removed": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "removed_percent": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "settings": {
+      "type": "object",
+      "properties": {
+       "target_rate": {
+        "type": "number"
+       },
+       "strict": {
+        "type": "number"
+       },
+       "stop_after": {
+        "type": "number"
+       },
+       "pressure": {
+        "type": "number"
+       }
+      }
+     },
+     "pictures": {
+      "type": "integer"
+     },
+     "pictures_missing": {
+      "type": "integer"
+     },
+     "error": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "reason": {
+      "enum": [
+       "wrong_profile",
+       null
+      ]
+     },
+     "weight_g": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    }
+   },
+   "QueueItem": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "profile": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "settings": {
+      "$ref": "#/components/schemas/SomeSettings"
+     },
+     "external_ref": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "metadata": {
+      "type": "object",
+      "description": "At most 2 kB"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "Profile": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "ready": {
+      "type": "boolean",
+      "description": "The machine has been taught these beans"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/Settings"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "Picture": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "bean": {
+      "type": "integer"
+     },
+     "camera": {
+      "enum": [
+       "A",
+       "B"
+      ]
+     },
+     "at": {
+      "type": "number",
+      "description": "Seconds since the start"
+     },
+     "colour": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "L, a, b"
+     }
+    }
+   },
+   "Status": {
+    "type": "object",
+    "properties": {
+     "state": {
+      "enum": [
+       "idle",
+       "countdown",
+       "starting",
+       "sorting",
+       "stopping",
+       "maintenance",
+       "error",
+       "offline"
+      ]
+     },
+     "remote_allowed": {
+      "type": "boolean"
+     },
+     "queue_length": {
+      "type": "integer"
+     },
+     "batch": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "countdown": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "beans": {
+        "type": "integer"
+       },
+       "removed": {
+        "type": "integer"
+       },
+       "beans_per_second": {
+        "type": "number"
+       },
+       "seconds": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "Health": {
+    "type": "object",
+    "properties": {
+     "online": {
+      "type": "boolean"
+     },
+     "calibrated": {
+      "type": "boolean"
+     },
+     "compressor": {
+      "enum": [
+       "ok",
+       "hot",
+       "resting"
+      ]
+     },
+     "pressure_bar": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "error": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sorting_hours": {
+      "type": "number"
+     },
+     "free_disk_gb": {
+      "type": "number"
+     }
+    }
+   },
+   "Started": {
+    "type": "object",
+    "properties": {
+     "batch": {
+      "type": "string"
+     },
+     "countdown": {
+      "type": "integer"
+     }
+    }
+   },
+   "Event": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "seq": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "type": {
+      "enum": [
+       "machine.online",
+       "batch.countdown",
+       "batch.started",
+       "batch.progress",
+       "batch.cancelled",
+       "batch.finished",
+       "pictures.ready",
+       "queue.changed",
+       "queue.waiting",
+       "profile.changed",
+       "health.changed",
+       "error.raised",
+       "error.cleared"
+      ]
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "machine": {
+      "type": "string"
+     },
+     "data": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "at",
+     "machine",
+     "data"
+    ]
+   }
+  },
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  }
+ }
+}

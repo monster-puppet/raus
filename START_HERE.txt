@@ -1,0 +1,85 @@
+SOFTWARE FOR RAUS, THE COFFEE BEAN SORTER
+
+launch.py         starts everything, installs updates, and goes back to the old version if a new one does not work
+pi/               runs on the Raspberry Pi 5: cameras, deciding, self-calibration, control page, connections
+pico/             runs on the Raspberry Pi Pico: puffs, trays, air pressure, safety limits
+API.md            for programmers: how another program or website connects to the machine
+example_service/  a small example of such a program
+Both boards share one version number, in the file VERSION. Newest version: https://github.com/monster-puppet/raus
+
+ONCE, ON THE PICO
+1. Hold BOOTSEL, plug in the USB cable, copy the MicroPython file for the Pico onto it
+   (micropython.org/download/RPI_PICO).
+2. Install Thonny on the Pi 5. Open pico/app.py and save it on the Pico as app.py. Then do the same with pico/main.py.
+   From then on the Pi 5 keeps the program on the Pico up to date by itself, over the USB cable.
+
+ONCE, ON THE PI 5 (Raspberry Pi OS, 64 bit, with desktop)
+3. Copy this folder to the home folder and name it raus.
+4. Menu > Preferences > Add / Remove Software. Install: python3-picamera2, python3-opencv, python3-serial,
+   python3-aiohttp, python3-cryptography
+5. In a terminal:  cd raus   and then   python3 launch.py install
+   From now on the machine starts by itself when the Pi is switched on.
+
+THE CONTROL PAGE opens by itself on the touchscreen, full screen.
+   Sort, Beans, Batches, Cameras, Machine, Connect.
+   STOP switches trays, air and compressor off at once.
+
+   First: Machine > Calibrate. Once after building, and again after moving a part or changing the air pressure.
+   Then: Beans. Teach the machine every kind of beans, for example Light roast, Medium roast and Dark roast.
+      With photos: pour in about 300 beans. The machine shows them from dark to pale, and you drag a line to where the
+      pale ones begin. Nothing is blown out meanwhile. Afterwards pour the beans back in and sort them.
+      Hand-picked: 50 good and 50 pale beans. Better for coffee with very few pale beans.
+   Then: Sort. Choose the beans next to Start. If the first 100 beans look clearly lighter or darker than the chosen
+   beans, the machine stops and tells you.
+
+   Your phone: tap Connect > Phone or app at home on the touchscreen. It shows an address and a code. Open the address on
+   the phone (same Wi-Fi). The browser warns once, because the machine makes its own certificate: choose Continue.
+   Type the code, then tap Approve on the touchscreen. The phone can now do everything the touchscreen can.
+
+   A service on the internet: Connect > type its address. Type the code from the screen on the website of the service, then
+   tick on the touchscreen what it may do. The machine calls the service, so nothing has to be opened in your router.
+
+   Started from a phone or a service: the touchscreen counts down 5 seconds first, with a Stop button.
+   Queue: the next batch waits until somebody taps Next. Empty the boxes and fill the hopper first.
+   Touchscreen (Waveshare 7 inch): HDMI adapter into the HDMI socket furthest from the power plug, USB cable into any USB socket.
+
+UPDATES
+   The machine looks for a new version every hour. Machine > Software shows it, and nothing is installed before you tap Install.
+   It never installs while it is running. It tests the new version for a moment and goes back by itself if it does not work.
+   Only versions signed by RAUS are accepted. Beans, settings and results stay.
+   They are in the hidden folder .raus in the home folder, together with secret keys. Do not share that folder.
+
+TRY IT WITHOUT A MACHINE
+   Double-click TRY_IT_ON_THIS_PC.bat (needs Python with numpy, opencv-python, aiohttp and cryptography), or run
+   python launch.py virtual   and open http://localhost:8642
+
+THE SAME WITHOUT THE PAGE, in a terminal
+   cd raus/pi     (stop the page first: only one program can use the cameras)
+   python3 run.py trays        only the trays. The first test, before you build the rest
+   python3 run.py calibrate    calibrates machine and colour in one go, for this terminal program only
+   python3 run.py sort         sorts, and switches itself off when no bean has come for 10 seconds
+   python3 run.py virtual 3    shows a calibration on a pretend machine (also works on your PC)
+
+WHAT IS TESTED
+- Calibration and sorting: on 10 pretend machines with hidden errors, at 1.5 bar.
+  9 calibrated themselves and then removed 989 of 993 quakers. The tenth had a weak nozzle: it stopped and asked for more
+  pressure, as it should. If that happens, raise the air pressure on the control page and calibrate again.
+- Teaching with photos: pretend light, medium and dark beans. As good as hand-picked beans within about 2 %.
+  All six wrong combinations of beans and profile were noticed. The colours are guesses: real beans may differ.
+- Finding beans: on artificial pictures.
+- The control page: on a pretend machine, and with the real program on stand-ins for the Pico and the cameras.
+- Connections (pi/test_api.py), updates (test_update.py) and the Pico (pico_test.py): with pretend partners, including lost
+  internet, power cuts, broken updates and wrong signatures.
+- NOT yet tested: anything on a real Pi 5 or a real Pico, real cameras, real beans, real valves. Expect to change some values
+  there. First of all the camera speed: if "sort" cannot keep up, change FrameRate=120 to 90 in pi/sorter/machine.py.
+
+AIR
+- pressure sensor: HK1100C, 0-12 bar. Another sensor: change the formula in read_bar() in pico/app.py
+- starts at 1.5 bar. Change it under Machine (1.0 to 2.2 bar), then calibrate again
+- valves: the calibration measures how late each one opens. The program can handle up to about 25 ms (calculated, not tested)
+
+SAFETY LIMITS IN THE PICO
+- magnets on for at most a quarter of the time
+- a valve open for at most 60 ms
+- compressor off above 2.6 bar
+- everything off if the Pi 5 is silent for one second

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+batches*.csv
+calibration.json
+data.json
+start.sh
+*.key
+*.crt
+*.db*
+.raus*
+out/
+desktop.ini
