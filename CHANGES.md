@@ -1,5 +1,9 @@
 # Changes
 
+## 1.8.0
+- New sorting animation: one stream of beans, the pale ones turn off to their own orange line. On the screen of the machine itself it is a still picture for now
+- A long batch name no longer runs into the animation
+
 ## 1.7.0
 - Bright or dark: choose the colours under Settings > Screen. Every screen and phone has its own choice
 - Swipe with one finger to the next or previous tab
