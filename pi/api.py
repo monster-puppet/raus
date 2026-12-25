@@ -133,7 +133,7 @@ class Program:
     # ---- the door at home
     def outside(s):
         a = web.Application(client_max_size=16384, middlewares=[s.guard]); r = a.router
-        r.add_get('/', s.front); [r.add_get('/' + f, lambda q, f=f: web.FileResponse(os.path.join(HERE, f), headers={'Cache-Control': 'max-age=604800'})) for f in ('inter.woff2', 'hero.jpg')]; r.add_route('*', '/link/{what}', s.phone_link); r.add_post('/hello', s.phone_hello); r.add_post('/hello/wait', s.phone_wait)
+        r.add_get('/', s.front); [r.add_get('/' + f, lambda q, f=f: web.FileResponse(os.path.join(HERE, f), headers={'Cache-Control': 'max-age=604800'})) for f in ('inter.woff2', 'hero.jpg')]; r.add_get('/films/{f:[a-z0-9_]+\\.mp4}', s.film); r.add_route('*', '/link/{what}', s.phone_link); r.add_post('/hello', s.phone_hello); r.add_post('/hello/wait', s.phone_wait)
         r.add_get('/v1/pair', s.pair_info); r.add_post('/v1/pair', s.pair); r.add_post('/v1/pair/wait', s.pair_wait); r.add_get('/v1/events', s.events); r.add_route('*', '/v1/{path:.+}', s.v1); r.add_route('*', '/{page:.+}', s.phone); return a
     @web.middleware
     async def guard(s, q, handler):
@@ -149,6 +149,10 @@ class Program:
         if not c: return None
         if q.method != 'GET' and (q.headers.get('Origin', '').partition('//')[2] != q.headers.get('Host') or q.content_type != 'application/json'): raise No(403, 'not_allowed', 'Not allowed.')
         return Owner(c.id, c.name)
+    async def film(s, q):
+        f = os.path.join(HERE, 'films', q.match_info['f'])
+        if not os.path.exists(f): raise No(404, 'not_found', 'No such film.')
+        return web.FileResponse(f, headers={'Cache-Control': 'max-age=86400'})
     async def front(s, q): return web.FileResponse(os.path.join(HERE, 'page.html' if s.phone_of(q) else 'connect.html'))
     async def phone_link(s, q):
         o = s.phone_of(q)

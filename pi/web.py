@@ -286,6 +286,7 @@ class Page(BaseHTTPRequestHandler):
         if p == '/history': return s.out(s.c.history())
         if p == '/results': return s.out(s.c.results(int(s.path.partition('after=')[2] or 0)))
         if p.startswith('/link/'): b, code = passon('GET', p); return s.out(b, code=code)
+        if p.startswith('/films/'): return s.film(p[7:])
         if p == '/removed': return s.out(s.c.removed())
         if p.startswith('/removed/'):
             n = p[9:]; f = os.path.join(s.c.dir, 'pictures', s.c.bid or '-', n + '.jpg'); return s.out(open(f, 'rb').read(), 'image/jpeg') if n.isalnum() and os.path.exists(f) else s.out(dict(error='no photo'), code=404)
@@ -297,6 +298,19 @@ class Page(BaseHTTPRequestHandler):
         if p in ('/cam/A', '/cam/B'):
             j = s.c.picture(p[-1]); return s.out(j, 'image/jpeg') if j else s.out(dict(error='camera is off'), code=404)
         s.out(dict(error='unknown'), code=404)
+    def film(s, n):
+        """the short films of the guided setup. Phones ask for them in pieces"""
+        f = os.path.join(HERE, 'films', n)
+        if not n.replace('_', '').replace('.mp4', '').isalnum() or not os.path.exists(f): return s.out(dict(error='unknown'), code=404)
+        with open(f, 'rb') as g: b = g.read()
+        a, z = 0, len(b) - 1; r = s.headers.get('Range', '')
+        try:
+            if r.startswith('bytes=') and ',' not in r: x, y = r[6:].split('-'); a, z = (int(x), min(z, int(y)) if y else z) if x else (max(0, len(b) - int(y)), z)
+        except ValueError: r = ''
+        if a > z: return s.out(dict(error='range'), code=416)
+        s.send_response(206 if r else 200); s.send_header('Content-Type', 'video/mp4'); s.send_header('Accept-Ranges', 'bytes'); s.send_header('Content-Length', str(z - a + 1)); s.send_header('Cache-Control', 'max-age=86400')
+        if r: s.send_header('Content-Range', f'bytes {a}-{z}/{len(b)}')
+        s.end_headers(); s.wfile.write(b[a:z + 1])
     def do_POST(s):
         n = int(s.headers.get('Content-Length') or 0); org = s.headers.get('Origin')
         if n > 4000: s.close_connection = True; return s.out(dict(error='too long'), code=413)

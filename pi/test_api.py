@@ -7,7 +7,7 @@ from raus.link import address
 HERE = os.path.dirname(os.path.abspath(__file__)); P = (18642, 18643, 18644); SP = 18700; D = tempfile.mkdtemp(prefix='raus_test_'); T = os.path.join(D, 'pi'); os.makedirs(T)
 for f in os.listdir(HERE):
     if f.endswith(('.py', '.json', '.html', '.woff2', '.jpg')) and not f.startswith('batches'): shutil.copy(os.path.join(HERE, f), T)
-for f in ('raus', 'sorter'): shutil.copytree(os.path.join(HERE, f), os.path.join(T, f), ignore=shutil.ignore_patterns('__pycache__'))
+for f in ('raus', 'sorter', 'films'): shutil.copytree(os.path.join(HERE, f), os.path.join(T, f), ignore=shutil.ignore_patterns('__pycache__'))
 ENV = dict(os.environ, RAUS_DATA=os.path.join(D, 'data'), RAUS_PORTS=','.join(map(str, P))); bad = []; n = 0; run = {}
 def ok(what, x, more=''):
     global n; n += 1; print('ok ' if x else 'BAD', what, more if not x else '', flush=True)
@@ -77,6 +77,9 @@ async def main():
         r = await W('PUT', 'profiles/ethiopia', dict(id=cid(), name='Ethiopia washed')); ok('new profile from a service: not ready', r[0] == 200 and r[1]['ready'] is False, r); r = await W('POST', 'batches', dict(id=cid(), profile='ethiopia')); ok('and cannot be sorted before it is taught', r[1]['error']['code'] == 'profile_not_ready', r)
         # ---- the guided setup
         ok('a machine that is set up does not start the setup', (await st())[1]['setup'] is None); await J('POST', L + '/setup', dict(step=2)); ok('setup can be started again', (await st())[1]['setup'] == 2); await J('POST', L + '/start', dict(job='check')); ok('check finds boards, cameras and light', await until(lambda: _light(st))); ok('and shows the cameras', (await J('GET', L + '/cam/A'))[1][:2] == b'\xff\xd8'); await J('POST', L + '/stop', {}); await until(lambda: _state(J, 'idle'))
+        for u in (L, H):
+            async with h.get(u + '/films/paper.mp4', headers={'Range': 'bytes=0-99'}, ssl=NOSSL if u == H else None) as r: x = await r.read(); ok('film in pieces, ' + u[:5], r.status == 206 and len(x) == 100 and x[4:8] == b'ftyp', r.status)
+            ok('no other files as films', (await J('GET', u + '/films/..%2fweb.py'))[0] in (401, 404))
         await J('POST', L + '/start', dict(job='calibrate')); q = await until(lambda: _ask(st)); ok('asks for the paper', 'paper' in q, q); await J('POST', L + '/answer', dict(question='something else')); ok('an old answer is ignored', (await st())[1]['question'] == q); await J('POST', L + '/stop', {}); await until(lambda: _state(J, 'idle')); await J('POST', L + '/setup', {}); ok('and left', (await st())[1]['setup'] is None)
         # ---- teaching with photos
         await J('POST', L + '/pretend', dict(roast='dark')); ok('teach needs a name', (await J('POST', L + '/start', dict(job='teach')))[1]['error'] is not None); await J('POST', L + '/start', dict(job='teach', name='Dark roast')); q = await until(lambda: _ask(st)); await J('POST', L + '/answer', dict(question=q)); ok('photos are ready', await until(lambda: _lesson(st), 60)); t = (await J('GET', L + '/teach'))[1]; n_ = len(t['beans']); ok('about 300 beans, with pictures', 250 < n_ < 400 and sum(t['pictures']) > .9 * n_, (n_, sum(t['pictures'])))

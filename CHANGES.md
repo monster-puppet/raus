@@ -1,5 +1,8 @@
 # Changes
 
+## 1.2.0
+- Short films in the guided setup show every step: boxes, lights, trays, the white paper, filling in the beans, teaching and the first batch
+
 ## 1.1.1
 - The Stop button is always completely visible, also on very small phones
 

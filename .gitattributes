@@ -2,3 +2,4 @@
 *.bat text eol=crlf
 *.woff2 binary
 *.jpg binary
+*.mp4 binary
