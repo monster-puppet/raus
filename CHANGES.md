@@ -1,5 +1,10 @@
 # Changes
 
+## 1.7.0
+- Bright or dark: choose the colours under Settings > Screen. Every screen and phone has its own choice
+- Swipe with one finger to the next or previous tab
+- Swipe with two fingers to the right to go back, to the left to go forward
+
 ## 1.6.0
 - The cameras switch on by themselves when you open the Cameras page, and off again when nobody looks
 - Machine is called Settings
