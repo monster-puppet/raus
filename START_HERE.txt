@@ -21,7 +21,7 @@ ONCE, ON A NEW RASPBERRY PI 5
    From then on the machine starts by itself, and the guided setup opens.
 
 THE CONTROL PAGE opens by itself on the touchscreen, full screen.
-   Sort, Beans, Batches, Cameras, Machine, Connect.
+   Sort, Beans, History, Cameras, Machine, Connect.
    STOP switches trays, air and compressor off at once.
 
    A new machine opens a guided setup: check, calibrate, teach the first beans, sort the first batch. You can run it again

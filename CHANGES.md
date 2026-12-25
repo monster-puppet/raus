@@ -1,5 +1,11 @@
 # Changes
 
+## 1.5.0
+- The control page moves: pages slide, numbers count up, lists open smoothly
+- Machine is tidy now: a menu with Calibrate, Air pressure, Trays, Wi-Fi, Standby and Software, each on its own page
+- Batches is called History
+- A tap on the logo goes back to Sort
+
 ## 1.4.0
 - One line sets up a new Raspberry Pi and its Pico: install.sh
 - Wi-Fi with the phone: after the installer, one QR code is enough and the page opens by itself
