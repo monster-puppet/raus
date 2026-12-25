@@ -1,5 +1,8 @@
 # Changes
 
+## 1.1.1
+- The Stop button is always completely visible, also on very small phones
+
 ## 1.1.0
 - Guided setup: a new machine walks you through checking, calibrating, teaching your first beans and sorting your first batch. You can run it again under Machine
 
