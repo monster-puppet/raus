@@ -16,13 +16,23 @@ jobs:
       - run: pip install numpy==1.26.4 opencv-python-headless==4.10.0.84 aiohttp==3.9.5 cryptography==43.0.3
       - run: python tools/package.py out --check
       - run: python pico_test.py | tee t.txt; ! grep -q BAD t.txt
+      - run: python test_pico_first.py
       - run: cd pi && python test_web.py | tee t.txt; ! grep -q BAD t.txt
       - run: cd pi && python test_vision.py
       - run: cd pi && python test_system.py
       - run: python test_update.py
       - run: cd pi && python test_api.py
+  installer:
+    strategy: {matrix: {debian: ['12', '13']}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - run: bash -n install.sh && shellcheck -S error install.sh
+      - run: docker run --rm -v "$PWD:/src:ro" debian:${{ matrix.debian }} bash /src/tools/test_install.sh
   release:
-    needs: test
+    needs: [test, installer]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     environment: release
@@ -35,5 +45,5 @@ jobs:
       - run: pip install aiohttp==3.9.5 cryptography==43.0.3
       - run: python tools/package.py out
         env: {RAUS_SIGNING_KEY: '${{ secrets.RAUS_SIGNING_KEY }}'}
-      - run: gh release create "$GITHUB_REF_NAME" --title "RAUS ${GITHUB_REF_NAME#v}" --notes-file out/notes.md --verify-tag out/raus-*.zip out/update.json out/update.json.sig
+      - run: gh release create "$GITHUB_REF_NAME" --title "RAUS ${GITHUB_REF_NAME#v}" --notes-file out/notes.md --verify-tag out/raus-*.zip out/update.json out/update.json.sig out/install.sh
         env: {GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}'}

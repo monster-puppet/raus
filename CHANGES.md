@@ -1,5 +1,9 @@
 # Changes
 
+## 1.4.0
+- One line sets up a new Raspberry Pi and its Pico: install.sh
+- Wi-Fi with the phone: after the installer, one QR code is enough and the page opens by itself
+
 ## 1.3.0
 - Wi-Fi in the guided setup and under Machine. Type the password on the touchscreen, or scan a QR code and do it on your phone
 - A keyboard on the touchscreen

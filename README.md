@@ -13,7 +13,15 @@ pip install numpy opencv-python aiohttp cryptography
 python launch.py virtual
 ```
 
-Then open http://localhost:8642. `START_HERE.txt` explains how to install it on a real machine, and `API.md` how to connect your own program.
+Then open http://localhost:8642.
+
+On a new Raspberry Pi 5 with Raspberry Pi OS (64-bit, desktop), one line sets up everything, including the Pico:
+
+```
+curl -fsSL https://github.com/monster-puppet/raus/releases/latest/download/install.sh | bash
+```
+
+`START_HERE.txt` explains the rest, and `API.md` how to connect your own program.
 
 ## What is where
 

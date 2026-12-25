@@ -2,7 +2,7 @@
 The Wi-Fi password can be typed on the touchscreen, or on a phone: then the machine opens its own small Wi-Fi for a few minutes."""
 import glob, json, os, re, secrets, select, subprocess, threading, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-HERE = os.path.dirname(os.path.abspath(__file__)); PORT = int(os.environ.get('RAUS_NET_PORT', '8645')); MINUTES = 5
+HERE = os.path.dirname(os.path.abspath(__file__)); PORT = int(os.environ.get('RAUS_NET_PORT', '8645')); EIGHTY = int(os.environ.get('RAUS_SIGN_PORT', '80')); MINUTES = 5
 class Trouble(Exception): pass
 def split(l):
     """one line of nmcli -t: fields with ':' between them, and '\\:' for a real one"""
@@ -60,6 +60,7 @@ class Nmcli:
         for l in s.run('-t', '-f', 'IP4.ADDRESS', 'device', 'show', dev).splitlines(): return split(l)[1].split('/')[0]
         return '10.42.0.1'
     def close(s): s.run('connection', 'delete', s.OWN, must=False)
+    def leads(s): return os.path.exists('/etc/NetworkManager/dnsmasq-shared.d/50-raus.conf')      # install.sh made every web address lead here while the own Wi-Fi is on
     def off(s, again=False):
         r = subprocess.run(['systemctl', 'reboot' if again else 'poweroff'], capture_output=True, text=True, timeout=20)
         if r.returncode: raise Trouble('The Pi did not allow this. Use the menu of Raspberry Pi OS.')
@@ -73,18 +74,19 @@ class Pretend:
         time.sleep(2)
         if not next((o for a, _, o in s.L if a == ssid), 0) and password != 'coffee123': raise Trouble(f'Could not connect to “{ssid}”. Is the password right?')
         s.ssid = ssid
+    def leads(s): return False
     def open(s, ssid, password): time.sleep(.6); s.ssid = None; return '127.0.0.1'
     def close(s): s.ssid = s.ssid or 'Roastery'
     def off(s, again=False): s.log.append('restart' if again else 'off')
 
 class Net:
     """one thing at a time, in the background. The page asks how far it is"""
-    def __init__(s, virtual=False): s.do = Pretend() if virtual else Nmcli(); s.lock = threading.Lock(); s.list = []; s.work = None; s.error = None; s.spot = None; s.srv = None; s.done = None; s.seen = (0, None)
+    def __init__(s, virtual=False): s.do = Pretend() if virtual else Nmcli(); s.lock = threading.Lock(); s.list = []; s.work = None; s.error = None; s.spot = None; s.srv = None; s.sign = None; s.done = None; s.seen = (0, None)
     def show(s):
         if not s.work and not s.spot and time.time() - s.seen[0] > 4:
             try: s.seen = (time.time(), s.do.now())
             except Trouble as e: s.seen = (time.time(), dict(ssid=None, wired=False, why=str(e)))
-        o = s.spot; return dict(now=s.seen[1], list=s.list, work=s.work, error=s.error, done=s.done, spot=o and dict(ssid=o['ssid'], password=o['password'], url=o['url'], joined=o['joined'], left=max(0, int(o['end'] - time.monotonic()))))
+        o = s.spot; return dict(now=s.seen[1], list=s.list, work=s.work, error=s.error, done=s.done, spot=o and dict(ssid=o['ssid'], password=o['password'], url=o['url'], joined=o['joined'], itself=o['itself'], left=max(0, int(o['end'] - time.monotonic()))))
     def _go(s, name, f):
         with s.lock:
             if s.work: raise Trouble('Just a moment, still working on the Wi-Fi.')
@@ -111,11 +113,16 @@ class Net:
             name = 'RAUS-' + ''.join(secrets.choice('23456789ABCDEFGHJKLMNPQRSTUVWXYZ') for _ in range(4)); pw = ''.join(secrets.choice('23456789abcdefghjkmnpqrstuvwxyz') for _ in range(10)); key = secrets.token_urlsafe(12); ip = s.do.open(name, pw)
             try: s.srv = ThreadingHTTPServer((ip, PORT), type('Door', (Door,), dict(net=s, key=key)))
             except OSError: s.do.close(); raise Trouble('The page for the phone could not be opened. Try again.')
-            s.srv.daemon_threads = True; threading.Thread(target=s.srv.serve_forever, daemon=True).start(); s.spot = o = dict(ssid=name, password=pw, url=(os.environ.get('RAUS_NET_URL') or f'http://{ip}:{PORT}') + '/' + key, joined=False, end=time.monotonic() + MINUTES * 60)
+            s.srv.daemon_threads = True; threading.Thread(target=s.srv.serve_forever, daemon=True).start(); s.spot = o = dict(ssid=name, password=pw, url=(os.environ.get('RAUS_NET_URL') or f'http://{ip}:{PORT}') + '/' + key, joined=False, itself=False, end=time.monotonic() + MINUTES * 60)
+            if s.do.leads():                               # the phone tests if there is internet, lands here, and opens the page by itself
+                try: s.sign = ThreadingHTTPServer((ip, EIGHTY), type('Sign', (Sign,), dict(url=o['url']))); s.sign.daemon_threads = True; threading.Thread(target=s.sign.serve_forever, daemon=True).start(); o['itself'] = True
+                except OSError: s.sign = None
             threading.Timer(MINUTES * 60, lambda: s.spot is o and not s.work and s.stop()).start()
         s._go('spot', f)
     def _shut(s):
-        if s.srv: s.srv.shutdown(); s.srv.server_close(); s.srv = None
+        for x in (s.srv, s.sign):
+            if x: x.shutdown(); x.server_close()
+        s.srv = s.sign = None
         if s.spot: s.spot = None; s.do.close()
     def stop(s): s._go('stop', s._shut)
     def ask(s, d):
@@ -165,6 +172,12 @@ def qr(text):
     a = cv2.QRCodeEncoder_create().encode(text); a = np.pad(a[~np.all(a == 255, 1)][:, ~np.all(a == 255, 0)], 3, constant_values=255); return cv2.imencode('.png', np.kron(a, np.ones((10, 10), np.uint8)))[1].tobytes()
 def wifi_code(ssid, password): e = lambda x: re.sub(r'([\\;,:"])', r'\\\1', x); return f'WIFI:T:WPA;S:{e(ssid)};P:{e(password)};;'
 
+class Sign(BaseHTTPRequestHandler):
+    """answers every web address in the machine's own Wi-Fi with: the page is over there"""
+    url = ''; timeout = 10
+    def log_message(s, *a): pass
+    def do_GET(s): s.send_response(302); s.send_header('Location', s.url); s.send_header('Cache-Control', 'no-store'); s.send_header('Content-Length', '0'); s.end_headers()
+    do_HEAD = do_POST = do_GET
 class Door(BaseHTTPRequestHandler):
     """what the phone sees in the machine's own Wi-Fi: one page, only with the key from the QR code"""
     net = None; key = ''; timeout = 20

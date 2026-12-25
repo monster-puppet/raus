@@ -3,22 +3,22 @@ SOFTWARE FOR RAUS, THE COFFEE BEAN SORTER
 launch.py         starts everything, installs updates, and goes back to the old version if a new one does not work
 pi/               runs on the Raspberry Pi 5: cameras, deciding, self-calibration, control page, connections
 pico/             runs on the Raspberry Pi Pico: puffs, trays, air pressure, safety limits
+install.sh        sets up a new Raspberry Pi and its Pico
 API.md            for programmers: how another program or website connects to the machine
 example_service/  a small example of such a program
 Both boards share one version number, in the file VERSION. Newest version: https://github.com/monster-puppet/raus
 
-ONCE, ON THE PICO
-1. Hold BOOTSEL, plug in the USB cable, copy the MicroPython file for the Pico onto it
-   (micropython.org/download/RPI_PICO).
-2. Install Thonny on the Pi 5. Open pico/app.py and save it on the Pico as app.py. Then do the same with pico/main.py.
-   From then on the Pi 5 keeps the program on the Pico up to date by itself, over the USB cable.
+ONCE, ON A NEW RASPBERRY PI 5
+1. On your PC: install Raspberry Pi Imager (raspberrypi.com/software) and put the microSD card in.
+   Choose Raspberry Pi 5 and Raspberry Pi OS (64-bit), the normal one with desktop. In the settings, enter the name raus, a
+   user name, a password and your Wi-Fi. Write the card and put it into the Pi.
+2. Connect the touchscreen, a keyboard, the Pico (USB cable) and the power supply of the Pi. Wait for the desktop.
+3. Open a terminal, type this line and press Enter:
 
-ONCE, ON THE PI 5 (Raspberry Pi OS, 64 bit, with desktop)
-3. Copy this folder to the home folder and name it raus.
-4. Menu > Preferences > Add / Remove Software. Install: python3-picamera2, python3-opencv, python3-serial,
-   python3-aiohttp, python3-cryptography
-5. In a terminal:  cd raus   and then   python3 launch.py install
-   From now on the machine starts by itself when the Pi is switched on.
+   curl -fsSL https://github.com/monster-puppet/raus/releases/latest/download/install.sh | bash
+
+   It installs everything and tells you when to press the button on the Pico. Say y at the end to restart.
+   From then on the machine starts by itself, and the guided setup opens.
 
 THE CONTROL PAGE opens by itself on the touchscreen, full screen.
    Sort, Beans, Batches, Cameras, Machine, Connect.
@@ -50,7 +50,8 @@ THE CONTROL PAGE opens by itself on the touchscreen, full screen.
 
 WI-FI AND SWITCHING OFF
    Wi-Fi is part of the guided setup. Later: Machine > Wi-Fi. With a phone: the machine opens its own small Wi-Fi for five
-   minutes and shows two QR codes. Scan the first to join it, the second to choose your Wi-Fi and type its password.
+   minutes and shows a QR code. Scan it, and a page opens where you choose your Wi-Fi and type its password. If no page
+   opens, scan the second code.
    If the new Wi-Fi does not work, the machine goes back to the one before.
    The power button in the corner of the screen: Standby, Restart, Switch off. Switch off before you pull the plug, and wait
    until the screen is dark. After 10 minutes without a touch the screen goes dark by itself (Machine > Standby). Touch it to

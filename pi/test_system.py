@@ -1,6 +1,6 @@
 """Wi-Fi and switching off, with a pretend nmcli that remembers what it was told. python test_system.py"""
 import json, os, sys, time, types, urllib.error, urllib.request
-os.environ['RAUS_NET_PORT'] = '18645'
+os.environ['RAUS_NET_PORT'] = '18645'; os.environ['RAUS_SIGN_PORT'] = '18080'
 import system as S
 bad = []; n = 0
 def ok(what, x, more=''):
@@ -56,7 +56,14 @@ ok('phone: too short', get(U, dict(ssid='Roastery', password='123'))[0] == 400);
 ok('phone: right password', get(U, dict(ssid='Roastery', password='coffee: 1\\2'))[0] == 200); ok('machine changes over and closes its own Wi-Fi', until(lambda: N.done == 'Roastery') and N.spot is None and 'raus-setup' not in F.con and F.active == 'raus-wifi', (N.error, F.active))
 try: get(U); ok('page is closed afterwards', False)
 except (urllib.error.URLError, OSError): ok('page is closed afterwards', True)
-N.ask(dict(do='phone')); done(); N.ask(dict(do='stop')); done(); ok('cancel closes it', N.spot is None and 'raus-setup' not in F.con)
+N.do.leads = lambda: True; N.ask(dict(do='phone')); done(); o = N.show()['spot']
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(s, *a): return None
+def test_for_internet(p):
+    try: urllib.request.build_opener(Stay).open('http://127.0.0.1:18080' + p, timeout=5); return None
+    except urllib.error.HTTPError as e: return e.code, e.headers.get('Location')
+ok('one code is enough: iPhone and Android are led to the page', o['itself'] and all(test_for_internet(p) == (302, o['url']) for p in ('/hotspot-detect.html', '/generate_204')), (o, N.error)); N.do.leads = lambda: False
+N.ask(dict(do='stop')); done(); N.ask(dict(do='phone')); done(); ok('without the installer: two codes', not N.show()['spot']['itself']); N.ask(dict(do='stop')); done(); ok('cancel closes it', N.spot is None and 'raus-setup' not in F.con)
 S.MINUTES = .01; N.ask(dict(do='phone')); done(); ok('closes by itself', until(lambda: N.spot is None) and 'raus-setup' not in F.con)
 N.do.off(); N.do.off(True); ok('switch off and restart', [a for a, _ in F.calls if a[0] == 'systemctl'] == [['systemctl', 'poweroff'], ['systemctl', 'reboot']])
 # ---- the screen
