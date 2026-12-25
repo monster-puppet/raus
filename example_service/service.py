@@ -30,7 +30,7 @@ class Service:
         first = await ws.receive_json(timeout=30)
         if first.get('type') == 'pair': await s.pair(ws, id, hello, first); return ws
         old = s.live.get(id); s.live[id] = ws; m['rights'] = first.get('rights', [])
-        if old: await old.close()
+        if old is not None: await old.close()
         try:
             async for x in ws:
                 if x.type != WSMsgType.TEXT: break
@@ -69,7 +69,7 @@ class Service:
     # 5. Ask the machine something
     async def ask(s, id, method, path, body=None):
         ws = s.live.get(id)
-        if not ws: return 503, dict(error=dict(code='machine_offline', message='The machine is not connected.'))
+        if ws is None: return 503, dict(error=dict(code='machine_offline', message='The machine is not connected.'))
         if method != 'GET': body = dict(body or {}, id=(body or {}).get('id') or secrets.token_hex(12))
         if method == 'POST' and path in ('batches', 'queue/next'): body.setdefault('expires_at', (now() + datetime.timedelta(seconds=30)).isoformat())
         r = secrets.token_hex(8); f = s.answers[r] = asyncio.get_running_loop().create_future(); await ws.send_json(dict(type='request', request=r, method=method, path=path, body=body))
