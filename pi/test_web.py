@@ -45,13 +45,15 @@ def until(f, sec=8):
     return f()
 free = lambda: until(lambda: not c.busy()) and not open_now
 for r in (1, 2):
-    c.start('look'); ok(f'cameras on, round {r}', until(lambda: c.show()['cams'])); j = c.picture('A'); ok('picture', j and j[:2] == b'\xff\xd8'); c.stop(); ok('all closed again', free())
+    c.eye.want(); ok(f'cameras on, round {r}', until(lambda: c.show()['cams']) and not c.busy()); j = c.picture('A'); ok('picture', j and j[:2] == b'\xff\xd8'); ok('nobody looks: all closed again', until(lambda: not open_now, 12) and not c.show()['cams'])
 ok('Pico was updated only once', sum(x[0] == 'U' for x in sent) == 1)
 c.start('sort'); until(lambda: c.state == 'running' and any(x[0] == 'V' for x in sent)); time.sleep(.5); sent.clear(); c.stop(); free()
 ok('after stop only X, S and T are sent: ' + ' '.join(sorted({x[0] for x in sent})), {x[0] for x in sent} <= set('XST') and any(x[0] == 'X' for x in sent))
 c.start('sort'); t = time.time(); ok('no beans: switches itself off', until(lambda: c.state == 'done', 25)); print('    after %.0f s' % (time.time() - t)); ok('closed', free())
 c.start('trays'); until(lambda: c.state == 'running'); c.set_trays([55, .4, 52, .7]); ok('tray sliders reach the Pico', until(lambda: 'V 55.0 0.400 52.0 0.700' in sent)); c.stop(); ok('closed', free())
 c.start('calibrate'); ok('asks for paper', until(lambda: c.question)); c.stop(); ok('cancel at a question changes nothing', free() and c.state == 'idle' and not os.path.exists(c.file))
-ncam[0] = 1; c.start('look'); ok('one camera missing', free() and c.error); print('   ', c.error); ncam[0] = 2
-c.start('look'); until(lambda: c.show()['cams']); mute[0] = True; ok('Pico silent: stops with a message', until(lambda: not c.busy(), 15) and c.error); print('   ', c.error); ok('closed', not open_now); mute[0] = False
+c.eye.want(); until(lambda: c.show()['cams']); c.start('trays'); ok('a job closes the cameras first', until(lambda: c.state == 'running') and open_now == ['pico']); c.eye.want(); ok('and they stay closed', open_now == ['pico'] and not c.show()['cams']); c.stop(); ok('closed', free())
+c.eye.want(); time.sleep(.2); c.start('sort'); ok('also while they are still opening', until(lambda: c.state == 'running' and c.show()['cams']) and len(open_now) == 3); c.stop(); ok('closed', free())
+ncam[0] = 1; c.eye.want(); ok('one camera missing', until(lambda: c.show()['eye']) and not open_now); print('   ', c.eye.error); c.start('sort'); ok('and when sorting', free() and c.error); ncam[0] = 2; c.eye.bad = 0
+c.start('sort'); until(lambda: c.show()['cams']); mute[0] = True; ok('Pico silent: stops with a message', until(lambda: not c.busy(), 15) and c.error); print('   ', c.error); ok('closed', not open_now); mute[0] = False
 M.glob.glob = lambda p: []; c.start('trays'); ok('no Pico', free() and c.error); print('   ', c.error)

@@ -22,11 +22,36 @@ LIMITS = dict(target_rate=(10, 45), strict=(-6, 6), stop_after=(5, 60), pressure
 class Stopped(Exception): pass
 WHY = dict(busy='The machine is busy.', not_calibrated='Calibrate the machine first.', unknown_profile='This bean profile does not exist.', profile_not_ready='The machine has not seen these beans yet. Teach them first.', no_name='Give these beans a name.', compressor_resting='The compressor is too hot. It rests for up to 15 minutes.', used='This batch was already started.')
 
+class Eye:
+    """the cameras for whoever looks at the Cameras page: on with the first picture that is asked for, off when nobody looks any more.
+    It is no job: sorting, updates and standby never wait for it"""
+    def __init__(s, c): s.c = c; s.m = None; s.th = None; s.seen = 0.; s.bad = 0.; s.error = None; s.quit = False
+    def want(s):
+        s.seen = time.time()
+        with s.c.lock:                                    # never while a job runs or begins
+            if s.c.busy() or s.c.leaving or s.th and s.th.is_alive() or time.time() - s.bad < 4: return
+            s.quit = False; s.th = threading.Thread(target=s._run, daemon=True); s.th.start()
+    def _run(s):
+        try:
+            m = s.m = s.c._make(copy.deepcopy(s.c.cal)); s.error = None
+            while not s.quit and time.time() - s.seen < 5:
+                for _ in m.frames(.2): pass
+        except Exception as e:
+            if not s.quit: s.error = str(e) or type(e).__name__; s.bad = time.time()
+        finally:
+            m, s.m = s.m, None
+            try:
+                if m: m.stop()
+            except Exception as e: s.error = str(e); s.bad = time.time()
+    def close(s):
+        s.quit = True
+        if s.th: s.th.join(10)
+
 class Control:
     """one job at a time, in its own thread. The page only sends wishes and reads the state."""
     def __init__(s, virtual=False):
         s.virtual = virtual; tag = '_virtual' if virtual else ''; s.dir = folder(virtual); s.file = s._mine('calibration.json', f'calibration{tag}.json'); s.log = s._mine('batches.csv', f'batches{tag}.csv'); s.lesson = None; s.net = system.Net(virtual); s.leaving = None; s.screen = system.Screen(virtual); s.prefs = dict(standby=10); s.roast = 'medium'; s.rest = 0.; s.used = set()
-        s.cal = load(s.file); s.beans = Profiles(os.path.join(s.dir, 'profiles.json'), s.cal); s.lock = threading.Lock(); s.m = None; s.th = None; s.job = None; s.halt = False; s.go = threading.Event(); s.tray = [50., .3, 50., .6]; s.clear()
+        s.cal = load(s.file); s.beans = Profiles(os.path.join(s.dir, 'profiles.json'), s.cal); s.lock = threading.Lock(); s.m = None; s.th = None; s.eye = Eye(s); s.job = None; s.halt = False; s.go = threading.Event(); s.tray = [50., .3, 50., .6]; s.clear()
         s.state = 'idle'; s.step = 0 if not s.ready() else None      # a new machine begins with the guided setup
         try: s.prefs.update({k: v for k, v in json.load(open(os.path.join(s.dir, 'prefs.json'))).items() if k in s.prefs})
         except (OSError, ValueError, AttributeError): pass
@@ -45,6 +70,7 @@ class Control:
         if s.leaving: return
         s.stop(); s.leaving = 'restart' if again else 'off'
         def go():
+            s.eye.close()
             if s.th: s.th.join(8)
             if hasattr(os, 'sync'): os.sync()
             time.sleep(1.5)
@@ -83,7 +109,7 @@ class Control:
             for q, v in (k.get('use') or {}).items():
                 if q in OWN: s.use[q] = s.clamp(q, v)      # only for this batch
             if job == 'sort': s.used.add(bid)
-            s.th = threading.Thread(target=s._run, args=(dict(sort=s._sort, calibrate=s._calibrate, colour=s._colour, teach=s._teach, trays=s._trays, look=s._look, check=s._check)[job],), daemon=True); s.th.start()
+            s.th = threading.Thread(target=s._run, args=(dict(sort=s._sort, calibrate=s._calibrate, colour=s._colour, teach=s._teach, trays=s._trays, check=s._check)[job],), daemon=True); s.th.start()
     def stop(s):
         s.halt = True; s.go.set(); m = s.m
         if s.th and s.th.is_alive(): s.state = 'stopping'
@@ -120,7 +146,7 @@ class Control:
     # ---- the jobs
     def _run(s, f):
         end = 'idle'
-        try: s._warn(); f(); end = 'done' if s.result else 'idle'
+        try: s._warn(); s.eye.close(); f(); end = 'done' if s.result else 'idle'
         except C.Problem as e: s.error = str(e)
         except Exception as e:
             if not s.halt and type(e).__name__ != 'Stopped': s.error = str(e) or type(e).__name__
@@ -144,9 +170,11 @@ class Control:
             if s.halt: raise Stopped()
             time.sleep(.02)
         s.count = None; s.state = 'starting'
+    def _make(s, cal):
+        if s.virtual: from sorter.pretend import Pretend; Pretend.roast = s.roast; return Pretend(cal)
+        from sorter.machine import Machine; return Machine(cal)
     def _open(s, cal, cams=True):
-        if s.virtual: from sorter.pretend import Pretend; Pretend.roast = s.roast; s.m = Pretend(cal)
-        elif cams: from sorter.machine import Machine; s.m = Machine(cal)
+        if s.virtual or cams: s.m = s._make(cal)
         else: from sorter.machine import Pico; s.m = OnlyPico(Pico())
         if s.halt: raise Stopped()
         s.state = 'running'; return s.m
@@ -211,8 +239,8 @@ class Control:
             a = x[0] if isinstance(x, tuple) else m.draw(x)[0]
             if (a.max(2) > 150).mean() < .004: dark.append(c)
         s._say('Cameras: both send pictures'); s._say('Light: ' + ('on' if not dark else 'camera ' + ' and '.join(dark) + ' sees almost no light. Check the LED strip and its plug')); s._look(m)
-    def _look(s, m=None):
-        m = m or s._open(s.cal); end = time.time() + 300
+    def _look(s, m):
+        end = time.time() + 300
         while time.time() < end and not s.halt:
             for _ in m.frames(.5): pass
     def _note(s):
@@ -253,7 +281,7 @@ class Control:
         one = list({x['bean']: x['id'] for x in L}.values()); n = len(one); return [one[i * n // 24] for i in range(24)] if n > 24 else one
     # ---- what the page shows
     def show(s):
-        o = dict(version=VERSION, setup=s.step, leaving=s.leaving, dark=s.screen.dark, prefs=s.prefs, state=s.state, job=s.job, virtual=s.virtual, ready=s.ready(), profiles=s.beans.show(), profile=(s.beans.last() or {}).get('id'), using=s.prof, wrong=s.wrong, lesson=bool(s.lesson and s.lesson.sorted), photos=len(s.lesson.beans) if s.lesson else 0, roast=s.roast if s.virtual else None, retime=bool(s.cal.get('machine') and s.cal['machine'] is not True and abs(s.cal['machine'] - s.cal['pressure']) > .05), lines=s.lines[-30:], question=s.question, error=s.error, result=s.result, batch=s.batch, batch_id=s.bid, by=s.by, countdown=max(1, math.ceil(s.count - time.time())) if s.count and s.busy() else None, resting=time.time() < s.rest, tray=s.tray, set={'pressure': s.cal['pressure']}, limits=LIMITS, cams=bool(s.m and getattr(s.m, 'last', None)))
+        o = dict(version=VERSION, setup=s.step, leaving=s.leaving, dark=s.screen.dark, prefs=s.prefs, state=s.state, job=s.job, virtual=s.virtual, ready=s.ready(), profiles=s.beans.show(), profile=(s.beans.last() or {}).get('id'), using=s.prof, wrong=s.wrong, lesson=bool(s.lesson and s.lesson.sorted), photos=len(s.lesson.beans) if s.lesson else 0, roast=s.roast if s.virtual else None, retime=bool(s.cal.get('machine') and s.cal['machine'] is not True and abs(s.cal['machine'] - s.cal['pressure']) > .05), lines=s.lines[-30:], question=s.question, error=s.error, result=s.result, batch=s.batch, batch_id=s.bid, by=s.by, countdown=max(1, math.ceil(s.count - time.time())) if s.count and s.busy() else None, resting=time.time() < s.rest, tray=s.tray, set={'pressure': s.cal['pressure']}, limits=LIMITS, cams=bool(getattr(s.m or s.eye.m, 'last', None)), eye=s.eye.error)
         q, m = s.sorter, s.m
         if q:
             n = q.stat['good'] + q.stat['rejected']; t = [x for x in list(q.times)]; now = m.now() if m else 0
@@ -270,9 +298,9 @@ class Control:
         return out
     def picture(s, cam):
         import cv2
-        x = getattr(s.m, 'last', {}).get(cam) if s.m else None
+        m = s.m or s.eye.m; x = getattr(m, 'last', {}).get(cam)
         if x is None: return None
-        a, d = x if isinstance(x, tuple) else s.m.draw(x); a = cv2.cvtColor(a, cv2.COLOR_RGB2BGR)
+        a, d = x if isinstance(x, tuple) else m.draw(x); a = cv2.cvtColor(a, cv2.COLOR_RGB2BGR)
         for q in d: cv2.circle(a, (int(q[0] / 2), int(q[1] / 2)), int(max(8, (q[3] / 3.14) ** .5 + 5)), (120, 220, 120), 1, cv2.LINE_AA)
         return cv2.imencode('.jpg', a, [cv2.IMWRITE_JPEG_QUALITY, 75])[1].tobytes()
 
@@ -319,7 +347,7 @@ class Page(BaseHTTPRequestHandler):
             n = p[7:]; b = t and t.sorted and n.isdigit() and int(n) < len(t.beans) and t.beans[int(n)][3]; return s.out(b, 'image/jpeg') if b else s.out(dict(error='no photo'), code=404)
         if p in ('/inter.woff2', '/hero.jpg'): return s.out(open(os.path.join(HERE, p[1:]), 'rb').read(), 'image/jpeg' if p[-1] == 'g' else 'font/woff2')
         if p in ('/cam/A', '/cam/B'):
-            j = s.c.picture(p[-1]); return s.out(j, 'image/jpeg') if j else s.out(dict(error='camera is off'), code=404)
+            s.c.eye.want(); j = s.c.picture(p[-1]); return s.out(j, 'image/jpeg') if j else s.out(b'', code=204)
         s.out(dict(error='unknown'), code=404)
     def film(s, n):
         """the short films of the guided setup. Phones ask for them in pieces"""
@@ -342,7 +370,7 @@ class Page(BaseHTTPRequestHandler):
         try:
             d = json.loads(body or b'{}'); p = s.path; e = None
             if p.startswith('/link/'): b, code = passon('POST', p, body); return s.out(b, code=code)
-            if p == '/start' and d.get('job') in ('sort', 'calibrate', 'colour', 'teach', 'trays', 'look', 'check'):
+            if p == '/start' and d.get('job') in ('sort', 'calibrate', 'colour', 'teach', 'trays', 'check'):
                 e = s.c.start(d['job'], batch=d.get('batch'), id=d.get('id'), by=d.get('by'), use=d.get('use'), profile=d.get('profile'), name=d.get('name'), force=d.get('force')); return s.out(dict(error=WHY.get(e), code=e, batch=None if e else s.c.bid))
             elif p == '/stop': s.c.stop()
             elif p == '/answer': s.c.answer(d.get('question'))
@@ -380,5 +408,5 @@ if __name__ == '__main__':
     except KeyboardInterrupt: pass
     finally:
         if api: api.terminate()
-        Page.c.stop()
+        Page.c.stop(); Page.c.eye.close()
         if Page.c.th: Page.c.th.join(6)

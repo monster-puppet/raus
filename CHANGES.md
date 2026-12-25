@@ -1,5 +1,10 @@
 # Changes
 
+## 1.6.0
+- The cameras switch on by themselves when you open the Cameras page, and off again when nobody looks
+- Machine is called Settings
+- Simpler Sort page: the button says Start, and the coloured dot is gone
+
 ## 1.5.1
 - Software is called Firmware under Machine, and shows an orange Update label when a new version is ready
 
