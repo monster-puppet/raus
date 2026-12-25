@@ -24,7 +24,12 @@ THE CONTROL PAGE opens by itself on the touchscreen, full screen.
    Sort, Beans, Batches, Cameras, Machine, Connect.
    STOP switches trays, air and compressor off at once.
 
+   A new machine opens a guided setup: check, calibrate, teach the first beans, sort the first batch. You can run it again
+   under Machine. The same by hand:
+
    First: Machine > Calibrate. Once after building, and again after moving a part or changing the air pressure.
+      It asks for a strip of white paper: two strips of A4, 7 cm wide, taped together end to end. Push it up through the
+      right chute until it covers the picture of camera B. So the machine learns what white is.
    Then: Beans. Teach the machine every kind of beans, for example Light roast, Medium roast and Dark roast.
       With photos: pour in about 300 beans. The machine shows them from dark to pale, and you drag a line to where the
       pale ones begin. Nothing is blown out meanwhile. Afterwards pour the beans back in and sort them.

@@ -1,5 +1,8 @@
 # Changes
 
+## 1.1.0
+- Guided setup: a new machine walks you through checking, calibrating, teaching your first beans and sorting your first batch. You can run it again under Machine
+
 ## 1.0.1
 - The list of batches shows which beans were sorted, and up to 100 batches
 

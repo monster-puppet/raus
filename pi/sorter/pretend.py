@@ -10,7 +10,10 @@ class Pretend(Twin):
         super().__init__(seed, beans=900); s.cal = cal; s.col = {i: (np.array(ROAST[s.roast][i]), s.col[i][1]) for i in (0, 1)}; s.last = {}; s.ring = {n: collections.deque(maxlen=24) for n in 'AB'}; s.on = True; s.pico = types.SimpleNamespace(status=[0., 0, 0, 0], tell=lambda l: None); s.fast = False; s.w0 = None
     def _check(s):
         if not s.on: raise Stopped()
+    paper = False
+    def white(s): return [200.] * 3
     def asked(s, m):
+        s.paper = 'Push' in m; s.last = {'A': [], 'B': []}
         s.fast = True
         if '300 beans' in m: s.kind = None; s.empty = False; s.left = 320; s.fast = False
         elif 'GOOD' in m: s.kind = 0; s.empty = False; s.left = 1e9
@@ -42,4 +45,5 @@ class Pretend(Twin):
         for x, y, lab, z in D:
             c = cv2.cvtColor(np.array([[[lab[0] * 2.55, lab[1] + 128, lab[2] + 128]]]).clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0].tolist(); q = 17; o = (int(x / 2), int(y / 2))
             cv2.ellipse(a, o, (int(q * 1.25), int(q * .9)), x * 7 % 180, 0, 360, c, -1, cv2.LINE_AA); cv2.ellipse(a, o, (int(q * 1.1), 1), x * 7 % 180, 0, 360, [int(v * .6) for v in c], 1, cv2.LINE_AA)
+        if s.paper: a[26:-26, 90:-90] = (232, 230, 224)
         return a, [(x, y, l, 1100.) for x, y, l, z in D]

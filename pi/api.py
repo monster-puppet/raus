@@ -12,7 +12,7 @@ from raus.core import Api, Sorter, Owner, Client
 from raus.link import Links, Refused, address
 from raus.update import Update
 HERE = os.path.dirname(os.path.abspath(__file__)); PORT, HTTPS, ADMIN = [int(x) for x in os.environ.get('RAUS_PORTS', '8642,8643,8644').split(',')]
-PAGES = ('/state', '/history', '/teach'); PHONE_DAYS = 180
+PAGES = ('/state', '/history', '/teach', '/removed'); PHONE_DAYS = 180
 
 class Gate:
     """connecting something new: one at a time, always started and approved on the machine"""
@@ -168,8 +168,8 @@ class Program:
         """an approved phone sees the same page as the touchscreen"""
         p = '/' + q.match_info['page']; o = s.phone_of(q)
         if not o: s.stranger(q); raise No(401, 'login', 'Connect this phone first.')
-        if q.method == 'GET' and (p in PAGES or p in ('/cam/A', '/cam/B') or p[:7] == '/teach/' and p[7:].isdigit()): b, code, kind = await s.api.sorter.ask('GET', p, raw=True); return web.Response(body=b, status=code, content_type=kind)
-        if q.method == 'POST' and p in ('/start', '/stop', '/answer', '/settings', '/trays', '/profile', '/taught', '/choose', '/pretend'):
+        if q.method == 'GET' and (p in PAGES or p in ('/cam/A', '/cam/B') or p[:7] == '/teach/' and p[7:].isdigit() or p[:9] == '/removed/' and p[9:].isalnum()): b, code, kind = await s.api.sorter.ask('GET', p, raw=True); return web.Response(body=b, status=code, content_type=kind)
+        if q.method == 'POST' and p in ('/start', '/stop', '/answer', '/settings', '/trays', '/profile', '/taught', '/choose', '/pretend', '/setup'):
             d = await body(q)
             if p == '/start': d = {k: d[k] for k in ('job', 'batch', 'profile', 'name', 'force') if k in d}; d['by'] = o.name
             if p != '/trays': s.db.note(o.name, f"{p[1:]} {d.get('job') or ''}".strip())

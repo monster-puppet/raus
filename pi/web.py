@@ -26,7 +26,13 @@ class Control:
     def __init__(s, virtual=False):
         s.virtual = virtual; tag = '_virtual' if virtual else ''; s.dir = folder(virtual); s.file = s._mine('calibration.json', f'calibration{tag}.json'); s.log = s._mine('batches.csv', f'batches{tag}.csv'); s.lesson = None; s.roast = 'medium'; s.rest = 0.; s.used = set()
         s.cal = load(s.file); s.beans = Profiles(os.path.join(s.dir, 'profiles.json'), s.cal); s.lock = threading.Lock(); s.m = None; s.th = None; s.job = None; s.halt = False; s.go = threading.Event(); s.tray = [50., .3, 50., .6]; s.clear()
-        s.state = 'idle'
+        s.state = 'idle'; s.step = 0 if not s.ready() else None      # a new machine begins with the guided setup
+        try: s.step = json.load(open(os.path.join(s.dir, 'setup.json')))['step']
+        except (OSError, ValueError, KeyError): pass
+    def setup(s, d):
+        """the guided setup: which screen it is on. Kept on the disk, so it goes on there after a power cut"""
+        n = d.get('step'); s.step = min(6, max(0, int(n))) if n is not None else None
+        with open(os.path.join(s.dir, 'setup.json'), 'w') as f: json.dump(dict(step=s.step), f)
     def _mine(s, name, old):
         """calibration and results stay with the machine when the software changes. The first time they are taken over from the program folder"""
         p, o = os.path.join(s.dir, name), os.path.join(HERE, old); os.makedirs(s.dir, exist_ok=True)
@@ -57,7 +63,7 @@ class Control:
             for q, v in (k.get('use') or {}).items():
                 if q in OWN: s.use[q] = s.clamp(q, v)      # only for this batch
             if job == 'sort': s.used.add(bid)
-            s.th = threading.Thread(target=s._run, args=(dict(sort=s._sort, calibrate=s._calibrate, colour=s._colour, teach=s._teach, trays=s._trays, look=s._look)[job],), daemon=True); s.th.start()
+            s.th = threading.Thread(target=s._run, args=(dict(sort=s._sort, calibrate=s._calibrate, colour=s._colour, teach=s._teach, trays=s._trays, look=s._look, check=s._check)[job],), daemon=True); s.th.start()
     def stop(s):
         s.halt = True; s.go.set(); m = s.m
         if s.th and s.th.is_alive(): s.state = 'stopping'
@@ -87,7 +93,7 @@ class Control:
         if d.get('discard'): s.lesson = None; return
         try: c = t.colour(int(d['cut']))
         except ValueError as e: return str(e)
-        p = s.beans.put(t.id or s.beans.new_id(t.name), t.name, colour=c, how='photos', start={k: s.cal[k] for k in OWN}); s.beans.choose(p['id']); s.lesson = None
+        p = s.beans.put(t.id or s.beans.new_id(t.name), t.name, colour=c, how='photos', start={k: s.cal[k] for k in OWN}); s.beans.choose(p['id']); s.lesson = None; s.result = f"“{p['name']}” is saved."
     def set_trays(s, v):
         h1, p1, h2, p2 = [float(x) for x in v]; c = lambda x, a, b: min(b, max(a, x)); s.tray = [c(h1, 20, 90), c(p1, 0, 1), c(h2, 20, 90), c(p2, 0, 1)]
     def busy(s): return bool(s.th and s.th.is_alive())
@@ -146,7 +152,10 @@ class Control:
         q.on_reject = snap
     def _calibrate(s):
         cal = copy.deepcopy(s.cal); m = s._open(cal)      # works on a copy: a stopped calibration changes nothing
-        if hasattr(m, 'white'): s._ask('Hold a sheet of white paper between the cameras'); m.white(); s._ask('Take the paper out')
+        if hasattr(m, 'white'):
+            q = 'Push the strip of white paper up through the right chute, until it covers the picture of camera B'; s._ask(q)
+            while max(m.white()) < 40: s._ask('Camera B does not see the paper yet. ' + q)      # an empty picture is almost black
+            s._ask('Take the paper out')
         C.everything(m, cal, s._say, s._ask, False); s.cal = cal; save(cal, s.file); s.result = 'Calibration finished and saved.'
     def _colour(s):                                       # with beans that were picked by hand
         cal = copy.deepcopy(s.cal); m = s._open(cal); s._ask('Empty the hopper and let the trays run empty'); C.colour(m, cal, s._say, s._ask); s._saved(cal['colour'], 'picked')
@@ -170,8 +179,20 @@ class Control:
             e = getattr(getattr(m, 'pico', None), 'error', None)
             if e: raise RuntimeError(e)
             time.sleep(.1)
-    def _look(s):
-        m = s._open(s.cal); end = time.time() + 300
+    def _check(s):
+        """first look at a new machine: are both boards, both cameras and the light there? Then it leaves the cameras on"""
+        m = s._open(s.cal); s._say('Boards: both answer'); end = time.time() + 1.5
+        while time.time() < end:
+            for _ in m.frames(.3): pass
+        dark = []
+        for c in 'AB':
+            x = getattr(m, 'last', {}).get(c)
+            if x is None: raise RuntimeError(f'Camera {c} sends no picture. Check both ends of its cable.')
+            a = x[0] if isinstance(x, tuple) else m.draw(x)[0]
+            if (a.max(2) > 150).mean() < .004: dark.append(c)
+        s._say('Cameras: both send pictures'); s._say('Light: ' + ('on' if not dark else 'camera ' + ' and '.join(dark) + ' sees almost no light. Check the LED strip and its plug')); s._look(m)
+    def _look(s, m=None):
+        m = m or s._open(s.cal); end = time.time() + 300
         while time.time() < end and not s.halt:
             for _ in m.frames(.5): pass
     def _note(s):
@@ -201,9 +222,18 @@ class Control:
                 if r.get('n', 0) > after: out.append(r)
         except OSError: pass
         return out
+    def removed(s):
+        """up to 24 photos of what the last batch blew out, spread over the whole batch"""
+        L = []
+        try:
+            for l in open(os.path.join(s.dir, 'pictures', s.bid or '-', 'list.jsonl'), encoding='utf-8'):
+                try: L.append(json.loads(l))
+                except ValueError: pass
+        except OSError: pass
+        one = list({x['bean']: x['id'] for x in L}.values()); n = len(one); return [one[i * n // 24] for i in range(24)] if n > 24 else one
     # ---- what the page shows
     def show(s):
-        o = dict(version=VERSION, state=s.state, job=s.job, virtual=s.virtual, ready=s.ready(), profiles=s.beans.show(), profile=(s.beans.last() or {}).get('id'), using=s.prof, wrong=s.wrong, lesson=bool(s.lesson and s.lesson.sorted), photos=len(s.lesson.beans) if s.lesson else 0, roast=s.roast if s.virtual else None, retime=bool(s.cal.get('machine') and s.cal['machine'] is not True and abs(s.cal['machine'] - s.cal['pressure']) > .05), lines=s.lines[-30:], question=s.question, error=s.error, result=s.result, batch=s.batch, batch_id=s.bid, by=s.by, countdown=max(1, math.ceil(s.count - time.time())) if s.count and s.busy() else None, resting=time.time() < s.rest, tray=s.tray, set={'pressure': s.cal['pressure']}, limits=LIMITS, cams=bool(s.m and getattr(s.m, 'last', None)))
+        o = dict(version=VERSION, setup=s.step, state=s.state, job=s.job, virtual=s.virtual, ready=s.ready(), profiles=s.beans.show(), profile=(s.beans.last() or {}).get('id'), using=s.prof, wrong=s.wrong, lesson=bool(s.lesson and s.lesson.sorted), photos=len(s.lesson.beans) if s.lesson else 0, roast=s.roast if s.virtual else None, retime=bool(s.cal.get('machine') and s.cal['machine'] is not True and abs(s.cal['machine'] - s.cal['pressure']) > .05), lines=s.lines[-30:], question=s.question, error=s.error, result=s.result, batch=s.batch, batch_id=s.bid, by=s.by, countdown=max(1, math.ceil(s.count - time.time())) if s.count and s.busy() else None, resting=time.time() < s.rest, tray=s.tray, set={'pressure': s.cal['pressure']}, limits=LIMITS, cams=bool(s.m and getattr(s.m, 'last', None)))
         q, m = s.sorter, s.m
         if q:
             n = q.stat['good'] + q.stat['rejected']; t = [x for x in list(q.times)]; now = m.now() if m else 0
@@ -256,6 +286,9 @@ class Page(BaseHTTPRequestHandler):
         if p == '/history': return s.out(s.c.history())
         if p == '/results': return s.out(s.c.results(int(s.path.partition('after=')[2] or 0)))
         if p.startswith('/link/'): b, code = passon('GET', p); return s.out(b, code=code)
+        if p == '/removed': return s.out(s.c.removed())
+        if p.startswith('/removed/'):
+            n = p[9:]; f = os.path.join(s.c.dir, 'pictures', s.c.bid or '-', n + '.jpg'); return s.out(open(f, 'rb').read(), 'image/jpeg') if n.isalnum() and os.path.exists(f) else s.out(dict(error='no photo'), code=404)
         t = s.c.lesson
         if p == '/teach': return s.out(t.show()) if t and t.sorted else s.out(dict(error='no photos'), code=404)
         if p.startswith('/teach/'):
@@ -272,13 +305,14 @@ class Page(BaseHTTPRequestHandler):
         try:
             d = json.loads(body or b'{}'); p = s.path; e = None
             if p.startswith('/link/'): b, code = passon('POST', p, body); return s.out(b, code=code)
-            if p == '/start' and d.get('job') in ('sort', 'calibrate', 'colour', 'teach', 'trays', 'look'):
+            if p == '/start' and d.get('job') in ('sort', 'calibrate', 'colour', 'teach', 'trays', 'look', 'check'):
                 e = s.c.start(d['job'], batch=d.get('batch'), id=d.get('id'), by=d.get('by'), use=d.get('use'), profile=d.get('profile'), name=d.get('name'), force=d.get('force')); return s.out(dict(error=WHY.get(e), code=e, batch=None if e else s.c.bid))
             elif p == '/stop': s.c.stop()
             elif p == '/answer': s.c.answer(d.get('question'))
             elif p == '/settings': e = s.c.settings(d)
             elif p == '/trays': s.c.set_trays(d['v'])
             elif p == '/profile': e = s.c.profile(d)
+            elif p == '/setup': s.c.setup(d)
             elif p == '/taught': e = s.c.taught(d)
             elif p == '/choose':
                 if s.c.beans.get(d.get('id')): s.c.beans.choose(d['id'])
