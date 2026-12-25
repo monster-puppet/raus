@@ -212,8 +212,12 @@ class Control:
         if p: o['bar'], o['hot'] = round(p.status[0], 1), p.status[2] > 20 * 60
         return o
     def history(s):
-        if not os.path.exists(s.log): return []
-        return list(csv.DictReader(open(s.log, encoding='utf-8')))[-50:][::-1]
+        out = []
+        for r in s.results()[::-1]:
+            if r['outcome'] == 'cancelled' or not r['beans']: continue
+            p = s.beans.get(r.get('profile')); out.append(dict(start=time.strftime('%Y-%m-%d %H:%M', time.localtime(r['started'])), name=r['name'], beans=r['beans'], quakers=r['removed'], seconds=r['seconds'], finished='yes' if r['outcome'] == 'finished' else r['outcome'], profile=p and p['name']))
+            if len(out) == 100: break
+        return out
     def picture(s, cam):
         import cv2
         x = getattr(s.m, 'last', {}).get(cam) if s.m else None
