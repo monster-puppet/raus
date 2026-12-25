@@ -18,6 +18,7 @@ jobs:
       - run: python pico_test.py | tee t.txt; ! grep -q BAD t.txt
       - run: cd pi && python test_web.py | tee t.txt; ! grep -q BAD t.txt
       - run: cd pi && python test_vision.py
+      - run: cd pi && python test_system.py
       - run: python test_update.py
       - run: cd pi && python test_api.py
   release:

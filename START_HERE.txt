@@ -48,6 +48,14 @@ THE CONTROL PAGE opens by itself on the touchscreen, full screen.
    Queue: the next batch waits until somebody taps Next. Empty the boxes and fill the hopper first.
    Touchscreen (Waveshare 7 inch): HDMI adapter into the HDMI socket furthest from the power plug, USB cable into any USB socket.
 
+WI-FI AND SWITCHING OFF
+   Wi-Fi is part of the guided setup. Later: Machine > Wi-Fi. With a phone: the machine opens its own small Wi-Fi for five
+   minutes and shows two QR codes. Scan the first to join it, the second to choose your Wi-Fi and type its password.
+   If the new Wi-Fi does not work, the machine goes back to the one before.
+   The power button in the corner of the screen: Standby, Restart, Switch off. Switch off before you pull the plug, and wait
+   until the screen is dark. After 10 minutes without a touch the screen goes dark by itself (Machine > Standby). Touch it to
+   wake it up. It also wakes up when somebody starts the machine from elsewhere.
+
 UPDATES
    The machine looks for a new version every hour. Machine > Software shows it, and nothing is installed before you tap Install.
    It never installs while it is running. It tests the new version for a moment and goes back by itself if it does not work.
@@ -75,6 +83,7 @@ WHAT IS TESTED
 - The control page: on a pretend machine, and with the real program on stand-ins for the Pico and the cameras.
 - Connections (pi/test_api.py), updates (test_update.py) and the Pico (pico_test.py): with pretend partners, including lost
   internet, power cuts, broken updates and wrong signatures.
+- Wi-Fi and switching off: with a pretend version of the tools of Raspberry Pi OS (pi/test_system.py).
 - NOT yet tested: anything on a real Pi 5 or a real Pico, real cameras, real beans, real valves. Expect to change some values
   there. First of all the camera speed: if "sort" cannot keep up, change FrameRate=120 to 90 in pi/sorter/machine.py.
 

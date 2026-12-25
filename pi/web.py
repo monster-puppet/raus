@@ -9,6 +9,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from sorter import calibrate as C
 from sorter.core import load, save, Sorter
 from sorter.beans import Profiles, Teach, Guard, OWN
+import system
 HERE = os.path.dirname(os.path.abspath(__file__)); PORT, HTTPS, ADMIN = [int(x) for x in os.environ.get('RAUS_PORTS', '8642,8643,8644').split(',')]
 def folder(virtual): return os.environ.get('RAUS_DATA') or os.path.join(os.path.expanduser('~'), '.raus_pretend' if virtual else '.raus')     # results, pictures, keys: outside the program folder
 def version():
@@ -24,15 +25,33 @@ WHY = dict(busy='The machine is busy.', not_calibrated='Calibrate the machine fi
 class Control:
     """one job at a time, in its own thread. The page only sends wishes and reads the state."""
     def __init__(s, virtual=False):
-        s.virtual = virtual; tag = '_virtual' if virtual else ''; s.dir = folder(virtual); s.file = s._mine('calibration.json', f'calibration{tag}.json'); s.log = s._mine('batches.csv', f'batches{tag}.csv'); s.lesson = None; s.roast = 'medium'; s.rest = 0.; s.used = set()
+        s.virtual = virtual; tag = '_virtual' if virtual else ''; s.dir = folder(virtual); s.file = s._mine('calibration.json', f'calibration{tag}.json'); s.log = s._mine('batches.csv', f'batches{tag}.csv'); s.lesson = None; s.net = system.Net(virtual); s.leaving = None; s.screen = system.Screen(virtual); s.prefs = dict(standby=10); s.roast = 'medium'; s.rest = 0.; s.used = set()
         s.cal = load(s.file); s.beans = Profiles(os.path.join(s.dir, 'profiles.json'), s.cal); s.lock = threading.Lock(); s.m = None; s.th = None; s.job = None; s.halt = False; s.go = threading.Event(); s.tray = [50., .3, 50., .6]; s.clear()
         s.state = 'idle'; s.step = 0 if not s.ready() else None      # a new machine begins with the guided setup
+        try: s.prefs.update({k: v for k, v in json.load(open(os.path.join(s.dir, 'prefs.json'))).items() if k in s.prefs})
+        except (OSError, ValueError, AttributeError): pass
         try: s.step = json.load(open(os.path.join(s.dir, 'setup.json')))['step']
         except (OSError, ValueError, KeyError): pass
+    def prefer(s, d):
+        """small things about the machine that have nothing to do with sorting"""
+        if 'standby' in d: s.prefs['standby'] = int(min(240, max(0, float(d['standby']))))
+        with open(os.path.join(s.dir, 'prefs.json'), 'w') as f: json.dump(s.prefs, f)
     def setup(s, d):
         """the guided setup: which screen it is on. Kept on the disk, so it goes on there after a power cut"""
-        n = d.get('step'); s.step = min(6, max(0, int(n))) if n is not None else None
+        n = d.get('step'); s.step = min(7, max(0, int(n))) if n is not None else None
         with open(os.path.join(s.dir, 'setup.json'), 'w') as f: json.dump(dict(step=s.step), f)
+    def power(s, again):
+        """switch the whole machine off, or start it again. First everything that moves stops, and the disk is written"""
+        if s.leaving: return
+        s.stop(); s.leaving = 'restart' if again else 'off'
+        def go():
+            if s.th: s.th.join(8)
+            if hasattr(os, 'sync'): os.sync()
+            time.sleep(1.5)
+            try: s.net.do.off(again)
+            except Exception as e: s.error = str(e) if isinstance(e, system.Trouble) else 'The Pi could not be switched off.'; s.state = 'error'; s.leaving = None; return
+            if s.virtual: time.sleep(3); s.leaving = None
+        threading.Thread(target=go, daemon=True).start()
     def _mine(s, name, old):
         """calibration and results stay with the machine when the software changes. The first time they are taken over from the program folder"""
         p, o = os.path.join(s.dir, name), os.path.join(HERE, old); os.makedirs(s.dir, exist_ok=True)
@@ -43,7 +62,8 @@ class Control:
     # ---- what the page can ask for
     def start(s, job, **k):
         with s.lock:
-            if s.th and s.th.is_alive(): return 'busy'
+            if s.th and s.th.is_alive() or s.leaving: return 'busy'
+            s.screen.on()
             if job in ('sort', 'teach', 'colour') and not s.ready(): return 'not_calibrated'
             p = None; pid = k.get('profile')
             if job == 'sort':
@@ -233,7 +253,7 @@ class Control:
         one = list({x['bean']: x['id'] for x in L}.values()); n = len(one); return [one[i * n // 24] for i in range(24)] if n > 24 else one
     # ---- what the page shows
     def show(s):
-        o = dict(version=VERSION, setup=s.step, state=s.state, job=s.job, virtual=s.virtual, ready=s.ready(), profiles=s.beans.show(), profile=(s.beans.last() or {}).get('id'), using=s.prof, wrong=s.wrong, lesson=bool(s.lesson and s.lesson.sorted), photos=len(s.lesson.beans) if s.lesson else 0, roast=s.roast if s.virtual else None, retime=bool(s.cal.get('machine') and s.cal['machine'] is not True and abs(s.cal['machine'] - s.cal['pressure']) > .05), lines=s.lines[-30:], question=s.question, error=s.error, result=s.result, batch=s.batch, batch_id=s.bid, by=s.by, countdown=max(1, math.ceil(s.count - time.time())) if s.count and s.busy() else None, resting=time.time() < s.rest, tray=s.tray, set={'pressure': s.cal['pressure']}, limits=LIMITS, cams=bool(s.m and getattr(s.m, 'last', None)))
+        o = dict(version=VERSION, setup=s.step, leaving=s.leaving, dark=s.screen.dark, prefs=s.prefs, state=s.state, job=s.job, virtual=s.virtual, ready=s.ready(), profiles=s.beans.show(), profile=(s.beans.last() or {}).get('id'), using=s.prof, wrong=s.wrong, lesson=bool(s.lesson and s.lesson.sorted), photos=len(s.lesson.beans) if s.lesson else 0, roast=s.roast if s.virtual else None, retime=bool(s.cal.get('machine') and s.cal['machine'] is not True and abs(s.cal['machine'] - s.cal['pressure']) > .05), lines=s.lines[-30:], question=s.question, error=s.error, result=s.result, batch=s.batch, batch_id=s.bid, by=s.by, countdown=max(1, math.ceil(s.count - time.time())) if s.count and s.busy() else None, resting=time.time() < s.rest, tray=s.tray, set={'pressure': s.cal['pressure']}, limits=LIMITS, cams=bool(s.m and getattr(s.m, 'last', None)))
         q, m = s.sorter, s.m
         if q:
             n = q.stat['good'] + q.stat['rejected']; t = [x for x in list(q.times)]; now = m.now() if m else 0
@@ -287,6 +307,9 @@ class Page(BaseHTTPRequestHandler):
         if p == '/results': return s.out(s.c.results(int(s.path.partition('after=')[2] or 0)))
         if p.startswith('/link/'): b, code = passon('GET', p); return s.out(b, code=code)
         if p.startswith('/films/'): return s.film(p[7:])
+        if p == '/net': return s.out(s.c.net.show())
+        if p in ('/net/wifi.png', '/net/page.png'):
+            o = s.c.net.spot; return s.out(system.qr(system.wifi_code(o['ssid'], o['password']) if 'wifi' in p else o['url']), 'image/png') if o else s.out(dict(error='no code'), code=404)
         if p == '/removed': return s.out(s.c.removed())
         if p.startswith('/removed/'):
             n = p[9:]; f = os.path.join(s.c.dir, 'pictures', s.c.bid or '-', n + '.jpg'); return s.out(open(f, 'rb').read(), 'image/jpeg') if n.isalnum() and os.path.exists(f) else s.out(dict(error='no photo'), code=404)
@@ -327,6 +350,16 @@ class Page(BaseHTTPRequestHandler):
             elif p == '/trays': s.c.set_trays(d['v'])
             elif p == '/profile': e = s.c.profile(d)
             elif p == '/setup': s.c.setup(d)
+            elif p == '/power': s.c.screen.on(); s.c.power(d.get('again') is True)
+            elif p == '/prefs': s.c.prefer(d)
+            elif p == '/screen':
+                if d.get('on') is True: s.c.screen.on()
+                elif not s.c.busy() and not s.c.question: s.c.screen.off()
+            elif p == '/net':
+                if s.c.busy() and d.get('do') != 'clear': e = 'Wait until the machine has finished.'
+                else:
+                    try: s.c.net.ask(d)
+                    except system.Trouble as x: e = str(x)
             elif p == '/taught': e = s.c.taught(d)
             elif p == '/choose':
                 if s.c.beans.get(d.get('id')): s.c.beans.choose(d['id'])

@@ -1,5 +1,11 @@
 # Changes
 
+## 1.3.0
+- Wi-Fi in the guided setup and under Machine. Type the password on the touchscreen, or scan a QR code and do it on your phone
+- A keyboard on the touchscreen
+- Power button in the corner of the screen: Standby, Restart, Switch off
+- Standby: the screen goes dark after 10 minutes without a touch. You can change the time under Machine
+
 ## 1.2.0
 - Short films in the guided setup show every step: boxes, lights, trays, the white paper, filling in the beans, teaching and the first batch
 
