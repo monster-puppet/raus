@@ -59,6 +59,7 @@ class Update:
         if not s.run: raise No(409, 'no_launcher', 'Updates need the launcher: start the machine with launch.py.')
         if not f or f['version'] != version or not s.newer(version): raise No(409, 'gone', 'This update is no longer there. Check again.')
         if s.L.load().get('trial'): raise No(409, 'busy', 'The last update is still being tested. Try again in two minutes.')
+        async with s.api.lock: await s.api.look()          # what it is doing right now, not a moment ago
         if s.api.busy(): raise No(409, 'busy', 'Wait until the machine has finished.')
         if s.lock.locked(): raise No(409, 'busy', 'Already working on it.')
         asyncio.create_task(s._install(f))
