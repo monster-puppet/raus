@@ -58,7 +58,7 @@ WI-FI AND SWITCHING OFF
    wake it up. It also wakes up when somebody starts the machine from elsewhere.
 
 UPDATES
-   The machine looks for a new version every hour. Machine > Software shows it, and nothing is installed before you tap Install.
+   The machine looks for a new version every hour. Machine > Firmware shows it, and nothing is installed before you tap Install.
    It never installs while it is running. It tests the new version for a moment and goes back by itself if it does not work.
    Only versions signed by RAUS are accepted. Beans, settings and results stay.
    They are in the hidden folder .raus in the home folder, together with secret keys. Do not share that folder.

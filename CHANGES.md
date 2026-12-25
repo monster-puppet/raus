@@ -1,5 +1,8 @@
 # Changes
 
+## 1.5.1
+- Software is called Firmware under Machine, and shows an orange Update label when a new version is ready
+
 ## 1.5.0
 - The control page moves: pages slide, numbers count up, lists open smoothly
 - Machine is tidy now: a menu with Calibrate, Air pressure, Trays, Wi-Fi, Standby and Software, each on its own page
