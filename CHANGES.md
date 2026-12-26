@@ -1,5 +1,11 @@
 # Changes
 
+## 1.9.0
+- The white is now a warm cream, on the bright and the dark screen, and on phones
+- Beans: every profile is a card with an arrow, so you can see that it opens
+- Guided setup: the Wi-Fi screen is skipped when the machine is already connected
+- Guided setup: the boards, cameras and light are checked by themselves, and the trays start by themselves when you come to their screen
+
 ## 1.8.0
 - New sorting animation: one stream of beans, the pale ones turn off to their own orange line. On the screen of the machine itself it is a still picture for now
 - A long batch name no longer runs into the animation
