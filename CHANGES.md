@@ -1,5 +1,21 @@
 # Changes
 
+## 2.1.0
+- History shows for every new batch how tight the timing was: how old the pictures were when the program decided with them, how much time was left then, how many beans were decided in a hurry, pictures that were skipped and puffs that came too late
+- On a slow Wi-Fi the photo of the Sort tab is there again as soon as the tab opens
+
+## 2.0.0
+- The whole software of the Raspberry Pi is rebuilt in small, tidy parts. Every page, button, setting and result is as before, and an update keeps all your data
+- Finding the beans in a picture takes about half the time
+- On Raspberry Pi OS 12 the cameras find the beans exactly as on Raspberry Pi OS 13
+- The connection program disturbs the sorting far less: it asks less often and deletes old photos in the background
+- The page can no longer get stuck on "starting" or "Stopping.", and the screen no longer stays dark after a touch at the wrong moment
+- The machine's own Wi-Fi closes reliably after its five minutes
+- On phones the browser now runs nothing on the control page but the machine's own program files
+- Calibration and the small settings are written so that a power cut cannot damage them
+- New installations: the line on the RAUS website installs exactly the version shown there, and the screen shows the control page as soon as the machine is ready
+- For developers: all tests are in the folder tests, and python3 tests/run.py runs them
+
 ## 1.9.0
 - The white is now a warm cream, on the bright and the dark screen, and on phones
 - Beans: every profile is a card with an arrow, so you can see that it opens

@@ -1,0 +1,101 @@
+// The sheet behind the power button: standby, restart, switch off.
+// And standby itself, which only the screen of the machine has: a touch wakes it up and does nothing else.
+import { $, still, write } from './dom.js';
+import { busy, link, machine, ownScreen, post } from './machine.js';
+
+let used = Date.now();            // when the screen or a key was last touched
+let slept = 0;                    // when this screen sent itself to sleep
+
+export function startPower() {
+  $('pw').onclick = () => sheet(true);
+  $('shx').onclick = () => sheet(false);
+  $('sheet').onclick = event => {
+    if (event.target == $('sheet')) sheet(false);
+  };
+  $('off').onclick = () => {
+    sheet(false);
+    post('/power');
+  };
+  $('restart').onclick = () => {
+    sheet(false);
+    post('/power', { again: true });
+  };
+  $('sby').onclick = () => {
+    sheet(false);
+    sleep();
+  };
+
+  $('sby').hidden = !ownScreen;
+  for (const type of ['pointerdown', 'keydown']) {
+    addEventListener(type, () => {
+      used = Date.now();
+    }, true);
+  }
+  // The touch that wakes the screen up must not press what lies under the black.
+  $('dark').addEventListener('pointerup', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (Date.now() - slept > 600) setTimeout(wake, 120);
+  });
+  addEventListener('keydown', () => {
+    if (!$('dark').hidden) wake();
+  });
+}
+
+// Opens or closes the sheet with the three choices.
+export function sheet(open) {
+  const box = $('sheet');
+  clearTimeout(box.closeTimer);
+  if (open) {
+    box.classList.remove('shut');
+    box.hidden = false;
+  } else if (!box.hidden) {
+    box.classList.add('shut');
+    box.closeTimer = setTimeout(() => {
+      box.hidden = true;
+      box.classList.remove('shut');
+    }, still.matches ? 0 : 170);
+  }
+}
+
+function sleep() {
+  slept = Date.now();
+  post('/screen', { on: false });
+}
+
+function wake() {
+  used = Date.now();
+  slept = 0;
+  $('dark').hidden = true;
+  post('/screen', { on: true });
+}
+
+// Called with every answer of the machine: is it time to sleep, or to wake up?
+export function rest() {
+  if (!ownScreen) return;
+  const m = machine;
+  const gate = link && link.gate;
+  const needed = busy() || m.question || m.leaving || m.setup != null || gate && (gate.want || gate.code);
+  if (!m.dark && !$('dark').hidden && Date.now() - slept > 1500) {
+    used = Date.now();
+    $('dark').hidden = true;
+  }
+  if (needed) {
+    used = Date.now();
+    $('dark').hidden = true;
+    if (m.dark) wake();
+    return;
+  }
+  if (m.dark) $('dark').hidden = false;
+  else if (m.prefs.standby && Date.now() - used > m.prefs.standby * 6e4) sleep();
+}
+
+// The last screen, while the machine switches off or starts again.
+export function drawLeaving() {
+  const leaving = machine.leaving;
+  $('bye').hidden = !leaving;
+  if (!leaving) return;
+  const off = leaving == 'off';
+  write($('bye').children[0], off ? 'Switching off.' : 'Starting again.');
+  write($('bye').children[1], off ? 'Wait until this screen is dark, then you can pull the plug.' : 'This takes about a minute.');
+}

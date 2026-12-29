@@ -1,79 +1,198 @@
-"""Bean profiles: what one coffee or roast looks like, and how it should be sorted. Air, valves, trays and cameras belong to the machine, not to a profile."""
-import json, os, re, time, unicodedata, numpy as np
-PALE = np.array([.82, 0., .57]) / np.hypot(.82, .57)       # paler means brighter and more yellow. Photos are put in this order
-OWN = ('target_rate', 'strict', 'stop_after')              # settings that belong to a profile
-def slug(name): return re.sub(r'[^a-z0-9]+', '-', unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode().lower()).strip('-')[:40] or 'beans-' + str(int(time.time()))
+"""Bean profiles: what one coffee or roast looks like, and how it should be sorted.
 
-class Profiles:
-    def __init__(s, path, cal):
-        s.path = path; s.d = dict(last=None, items={})
-        try: s.d = json.load(open(path, encoding='utf-8'))
-        except (OSError, ValueError): pass
-        if not s.d['items'] and cal.get('colour'):          # from the time when the machine knew only one coffee
-            c = dict(cal['colour']); s.d['items']['standard'] = dict(id='standard', name='Standard', settings={k: cal[k] for k in OWN}, colour=c, how='picked', updated=time.time()); s.d['last'] = 'standard'
-    def save(s):
-        os.makedirs(os.path.dirname(s.path), exist_ok=True)
-        with open(s.path + '.new', 'w', encoding='utf-8') as f: json.dump(s.d, f, indent=1); f.flush(); os.fsync(f.fileno())
-        os.replace(s.path + '.new', s.path)
-    def get(s, id): return s.d['items'].get(id)
-    def last(s):
-        """the chosen one, or the first that can be used"""
-        a = s.get(s.d['last'])
-        return a if a and a['colour'] else next((p for p in s.d['items'].values() if p['colour']), None)
-    def choose(s, id): s.d['last'] = id; s.save()
-    def put(s, id, name=None, settings=None, colour=None, how=None, start=None):
-        p = s.get(id) or dict(id=id, name=name or id, settings=dict(start), colour=None, how=None)
-        if name: p['name'] = name
-        if settings: p['settings'].update(settings)
-        if colour: p['colour'], p['how'] = colour, how
-        p['updated'] = time.time(); s.d['items'][id] = p; s.save(); return p
-    def new_id(s, name):
-        a = slug(name); i = a; n = 2
-        while s.get(i): i = f'{a}-{n}'; n += 1
-        return i
-    def drop(s, id):
-        if s.d['items'].pop(id, None) is None: return False
-        if s.d['last'] == id: s.d['last'] = None
-        s.save(); return True
-    def show(s): return [dict(id=p['id'], name=p['name'], settings=p['settings'], ready=bool(p['colour']), how=p['how'], updated=p['updated'], good=rgb((p['colour'] or {}).get('good'))) for p in sorted(s.d['items'].values(), key=lambda p: p['name'].lower())]
+Air, valves, trays and cameras belong to the machine, not to a profile.
+"""
+import json
+import os
+import re
+import time
+import unicodedata
+
+import numpy as np
+
+from .core import write_json
+
+PALE = np.array([0.82, 0.0, 0.57]) / np.hypot(0.82, 0.57)    # paler means brighter and more yellow. Photos are put in this order
+OWN = ('target_rate', 'strict', 'stop_after')                # the settings that belong to a profile
+
+
+def slug(name):
+    """A short name for files and addresses: only small letters, digits and dashes."""
+    plain = unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', '-', plain).strip('-')[:40] or 'beans-' + str(int(time.time()))
+
 
 def rgb(lab):
-    if not lab: return None
+    """A colour for the screen, from the L, a, b that the cameras measure."""
+    if not lab:
+        return None
     import cv2
-    return cv2.cvtColor(np.array([[[lab[0] * 2.55, lab[1] + 128, lab[2] + 128]]]).clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0].tolist()
+    pixel = np.array([[[lab[0] * 2.55, lab[1] + 128, lab[2] + 128]]]).clip(0, 255).astype(np.uint8)
+    return cv2.cvtColor(pixel, cv2.COLOR_LAB2RGB)[0, 0].tolist()
+
+
+class Profiles:
+    """All bean profiles of this machine, kept in profiles.json.
+
+    One profile: dict(id, name, settings, colour, how, updated). colour is None until the
+    machine has seen these beans; how says where the colour comes from ('photos' or 'picked').
+    """
+
+    def __init__(self, path, cal):
+        self.path = path
+        self.data = dict(last=None, items={})
+        try:
+            with open(path, encoding='utf-8') as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get('items'), dict):       # anything else is no list of profiles
+                data.setdefault('last', None)
+                self.data = data
+        except (OSError, ValueError):
+            pass
+        if not self.data['items'] and cal.get('colour'):     # from the time when the machine knew only one coffee
+            self.data['items']['standard'] = dict(
+                id='standard', name='Standard', settings={key: cal[key] for key in OWN},
+                colour=dict(cal['colour']), how='picked', updated=time.time())
+            self.data['last'] = 'standard'
+
+    def save(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        write_json(self.path, self.data, indent=1)
+
+    def all(self):
+        return self.data['items'].values()
+
+    def get(self, id):
+        return self.data['items'].get(id)
+
+    def last(self):
+        """The chosen one, or the first that can be used."""
+        chosen = self.get(self.data['last'])
+        if chosen and chosen['colour']:
+            return chosen
+        return next((profile for profile in self.all() if profile['colour']), None)
+
+    def choose(self, id):
+        self.data['last'] = id
+        self.save()
+
+    def put(self, id, name=None, settings=None, colour=None, how=None, start=None):
+        """Makes or changes a profile. start: the settings a new one begins with."""
+        profile = self.get(id) or dict(id=id, name=name or id, settings=dict(start), colour=None, how=None)
+        if name:
+            profile['name'] = name
+        if settings:
+            profile['settings'].update(settings)
+        if colour:
+            profile['colour'], profile['how'] = colour, how
+        profile['updated'] = time.time()
+        self.data['items'][id] = profile
+        self.save()
+        return profile
+
+    def new_id(self, name):
+        base = slug(name)
+        id, n = base, 2
+        while self.get(id):
+            id = f'{base}-{n}'
+            n += 1
+        return id
+
+    def drop(self, id):
+        if self.data['items'].pop(id, None) is None:
+            return False
+        if self.data['last'] == id:
+            self.data['last'] = None
+        self.save()
+        return True
+
+    def show(self):
+        """For the page and the connected apps: all profiles by name, without the colour line itself."""
+        by_name = sorted(self.all(), key=lambda profile: profile['name'].lower())
+        return [dict(id=p['id'], name=p['name'], settings=p['settings'], ready=bool(p['colour']), how=p['how'],
+                     updated=p['updated'], good=rgb((p['colour'] or {}).get('good'))) for p in by_name]
+
 
 class Teach:
-    """photos of about 300 beans, from dark to pale. The owner shows where the pale ones begin"""
-    def __init__(s, id, name): s.id, s.name, s.beans, s.sorted = id, name, [], False
-    def add(s, k, snap):
-        L = {c: np.median([l for l, q in zip(k.lab, k.cam) if q == c], 0) for c in 'AB' if k.cam.count(c) >= 2}
-        if not L: return
+    """Photos of about 300 beans, from dark to pale. The owner shows where the pale ones begin.
+
+    beans: one entry per bean, (paleness, colour of its paler side, colour of both sides, photo as JPEG or None).
+    """
+
+    def __init__(self, id, name):
+        self.id, self.name = id, name
+        self.beans = []
+        self.sorted = False
+
+    def add(self, track, pictures):
+        """A bean that has passed. pictures: what the machine's snap() gave for it."""
+        sides = {cam: track.colour(cam) for cam in 'AB' if track.cam.count(cam) >= 2}
+        if not sides:
+            return
         import cv2
-        cam = max(L, key=lambda c: L[c] @ PALE); pic = None      # the paler side counts, just like in sorting
-        for c, a, _ in snap:
-            if c == cam: a = a() if callable(a) else a; pic = cv2.imencode('.jpg', cv2.cvtColor(a, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
-        s.beans.append((float(L[cam] @ PALE), L[cam], np.mean(list(L.values()), 0), pic))
-    def ready(s):
-        s.beans.sort(key=lambda b: b[0]); v = np.array([b[0] for b in s.beans]); m = np.median(v); sd = max(1., (m - np.percentile(v, 16)))        # the dark half shows how much normal beans differ
-        s.cut = int(np.searchsorted(v, m + 3. * sd)); s.sorted = True; s.sd = sd
-    def show(s): return dict(id=s.id, name=s.name, cut=s.cut, beans=[rgb(b[1].tolist()) for b in s.beans], pictures=[b[3] is not None for b in s.beans]) if s.sorted else None
-    def colour(s, cut):
-        """cut: so many beans stay. The line goes halfway between the last one that stays and the first one that is blown out"""
-        n = len(s.beans); v = [b[0] for b in s.beans]
-        if not n * .5 <= cut <= n: raise ValueError('More than half of the beans would be blown out. Move the line further to the pale side.')
-        lim = (v[cut - 1] + v[cut]) / 2 if cut < n else max(v[-1] + 1.5, np.median(v) + 3. * s.sd); good = np.array([b[2] for b in s.beans[:cut]])
-        return dict(w=PALE.tolist(), limit=float(lim), good=np.median(good, 0).tolist(), pale=n - cut, beans=n)
+        paler = max(sides, key=lambda cam: sides[cam] @ PALE)        # the paler side counts, just like in sorting
+        photo = None
+        for cam, picture, _ in pictures:
+            if cam == paler:
+                picture = picture() if callable(picture) else picture
+                photo = cv2.imencode('.jpg', cv2.cvtColor(picture, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
+        self.beans.append((float(sides[paler] @ PALE), sides[paler], np.mean(list(sides.values()), 0), photo))
+
+    def ready(self):
+        """All beans are through: puts them in order and suggests where the pale ones begin."""
+        self.beans.sort(key=lambda bean: bean[0])
+        paleness = np.array([bean[0] for bean in self.beans])
+        middle = np.median(paleness)
+        self.spread = max(1.0, (middle - np.percentile(paleness, 16)))      # the dark half shows how much normal beans differ
+        self.cut = int(np.searchsorted(paleness, middle + 3.0 * self.spread))
+        self.sorted = True
+
+    def show(self):
+        if not self.sorted:
+            return None
+        return dict(id=self.id, name=self.name, cut=self.cut, beans=[rgb(bean[1].tolist()) for bean in self.beans],
+                    pictures=[bean[3] is not None for bean in self.beans])
+
+    def colour(self, cut):
+        """cut: so many beans stay. The line goes halfway between the last one that stays and the first one that is blown out."""
+        n = len(self.beans)
+        paleness = [bean[0] for bean in self.beans]
+        if not n * 0.5 <= cut <= n:
+            raise ValueError('More than half of the beans would be blown out. Move the line further to the pale side.')
+        if cut < n:
+            limit = (paleness[cut - 1] + paleness[cut]) / 2
+        else:
+            limit = max(paleness[-1] + 1.5, np.median(paleness) + 3.0 * self.spread)
+        good = np.array([bean[2] for bean in self.beans[:cut]])
+        return dict(w=PALE.tolist(), limit=float(limit), good=np.median(good, 0).tolist(), pale=n - cut, beans=n)
+
 
 class Guard:
-    """compares the first beans of a batch with the profile: a wrong profile would blow out good beans, or let the pale ones pass"""
-    N = 100
-    def __init__(s, colour): s.c = colour; s.done = not colour.get('good'); s.w = np.array(colour['w'])
-    def look(s, seen):
-        """None as long as all is well, otherwise ('darker' or 'lighter', the colour of these beans)"""
-        if s.done or len(seen) < s.N: return None
-        s.done = True; m = np.median(np.array(seen[:s.N]), 0); d = float(s.w @ (m - np.array(s.c['good']))); room = s.c['limit'] - float(s.w @ np.array(s.c['good']))
-        return ('lighter' if d > 0 else 'darker', m) if abs(d) > min(7., max(3.5, .45 * room)) else None
+    """Compares the first beans of a batch with the profile: a wrong profile would blow out good beans, or let the pale ones pass."""
+    BEANS = 100
+
+    def __init__(self, colour):
+        self.colour = colour
+        self.done = not colour.get('good')
+        self.w = np.array(colour['w'])
+
+    def look(self, first_colours):
+        """None as long as all is well, otherwise ('darker' or 'lighter', the colour of these beans)."""
+        if self.done or len(first_colours) < self.BEANS:
+            return None
+        self.done = True
+        these = np.median(np.array(first_colours[:self.BEANS]), 0)
+        good = np.array(self.colour['good'])
+        difference = float(self.w @ (these - good))
+        room = self.colour['limit'] - float(self.w @ good)
+        if abs(difference) > min(7.0, max(3.5, 0.45 * room)):
+            return ('lighter' if difference > 0 else 'darker', these)
+        return None
+
     @staticmethod
-    def nearest(m, items, but):
-        """another profile that fits these beans"""
-        a = [(float(np.linalg.norm(m - np.array(p['colour']['good']))), p['id']) for p in items if p['id'] != but and p['colour'] and p['colour'].get('good')]; a = min(a, default=None); return a[1] if a and a[0] < 4.5 else None
+    def nearest(colour, profiles, but):
+        """Another profile that fits beans of this colour: its id, or None."""
+        fitting = [(float(np.linalg.norm(colour - np.array(p['colour']['good']))), p['id']) for p in profiles
+                   if p['id'] != but and p['colour'] and p['colour'].get('good')]
+        best = min(fitting, default=None)
+        return best[1] if best and best[0] < 4.5 else None

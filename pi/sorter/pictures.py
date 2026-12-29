@@ -1,45 +1,93 @@
-"""Saves a small picture of every bean that was blown out. Never in the way of the sorting: if it cannot keep up, it skips pictures."""
-import os, json, queue, threading, cv2
-class Pictures:
-    def __init__(s, folder, most=6000):
-        s.dir = folder; s.q = queue.Queue(300); s.saved = s.missing = s.n = 0; s.most = most; os.makedirs(folder, exist_ok=True); s.th = threading.Thread(target=s._work, daemon=True); s.th.start()
-    def put(s, cuts, at):
-        """cuts: list of (camera, a function or a picture in RGB, [L, a, b])"""
-        s.n += 1
-        for cam, pic, lab in cuts:
-            try:
-                if s.saved > s.most: raise queue.Full
-                s.q.put_nowait((s.n, cam, pic, lab, at))
-            except queue.Full: s.missing += 1
-    def _work(s):
-        try: os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 15)          # Linux: this thread only gets what is left over
-        except Exception: pass
-        with open(os.path.join(s.dir, 'list.jsonl'), 'a', encoding='utf-8') as f:
-            while True:
-                x = s.q.get()
-                if x is None: return
-                n, cam, pic, lab, at = x
-                try:
-                    a = pic() if callable(pic) else pic; name = f'{n:05d}{cam}'; ok, j = cv2.imencode('.jpg', cv2.cvtColor(a, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
-                    with open(os.path.join(s.dir, name + '.jpg'), 'wb') as g: g.write(j.tobytes())
-                    f.write(json.dumps(dict(id=name, bean=n, camera=cam, at=round(at, 2), colour=[round(float(v), 1) for v in lab])) + '\n'); s.saved += 1
-                except Exception: s.missing += 1
-    def close(s):
-        try: s.q.put(None, timeout=5)
-        except queue.Full: pass
-        s.th.join(20)
-R = 32
-def cut(a, x, y):
-    """64 x 64 pixels around a bean"""
-    import numpy as np
-    h, w = a.shape[:2]; x = int(min(max(x, R), w - R)); y = int(min(max(y, R), h - R)); return np.array(a[y - R:y + R, x - R:x + R])
-def find(ring, t, lab):
-    """the picture taken at time t, and the bean with this colour in it"""
-    for q in list(ring):
-        if q[0] == t:
-            for d in q[2]:
-                if all(abs(u - v) < 1e-9 for u, v in zip(d[2], lab)): return q[1], d
+"""Saves a small picture of every bean that was blown out.
+
+Never in the way of the sorting: if it cannot keep up, it skips pictures.
+"""
+import json
+import os
+import queue
+import threading
+
+import cv2
+import numpy as np
+
+HALF = 32                              # a photo of a bean is 64 x 64 pixels
+
+
+def cut(picture, x, y):
+    """64 x 64 pixels around a bean."""
+    height, width = picture.shape[:2]
+    x = int(min(max(x, HALF), width - HALF))
+    y = int(min(max(y, HALF), height - HALF))
+    return np.array(picture[y - HALF:y + HALF, x - HALF:x + HALF])
+
+
+def find(recent, t, lab):
+    """The picture taken at time t, and the bean with this colour in it: (picture, bean) or None.
+
+    recent: the last pictures of one camera, each as (time, picture, beans in it).
+    """
+    for taken, picture, beans in list(recent):
+        if taken == t:
+            for bean in beans:
+                if all(abs(u - v) < 1e-9 for u, v in zip(bean[2], lab)):
+                    return picture, bean
     return None
-def newest(k):
-    """the last look of each camera at a bean: (camera, time, colour)"""
-    return [(c, k.t[i], k.lab[i]) for c in 'AB' if c in k.cam for i in [len(k.cam) - 1 - k.cam[::-1].index(c)]]
+
+
+class Pictures:
+    """Writes the photos of one batch into its own folder, in a thread of its own.
+
+    list.jsonl in that folder has one line per photo.
+    """
+
+    def __init__(self, folder, most=6000):
+        self.folder = folder
+        self.most = most
+        self.saved = self.missing = self.beans = 0
+        os.makedirs(folder, exist_ok=True)
+        self._waiting = queue.Queue(300)
+        self._thread = threading.Thread(target=self._work, daemon=True)
+        self._thread.start()
+
+    def put(self, photos, at):
+        """One bean. photos: a list of (camera, a picture in RGB or a function that makes it, [L, a, b])."""
+        self.beans += 1
+        for cam, picture, lab in photos:
+            try:
+                if self.saved > self.most:
+                    raise queue.Full
+                self._waiting.put_nowait((self.beans, cam, picture, lab, at))
+            except queue.Full:
+                self.missing += 1
+
+    def _work(self):
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 15)      # Linux: this thread only gets what is left over
+        except Exception:
+            pass
+        with open(os.path.join(self.folder, 'list.jsonl'), 'a', encoding='utf-8') as listing:
+            while True:
+                item = self._waiting.get()
+                if item is None:
+                    return
+                bean, cam, picture, lab, at = item
+                try:
+                    picture = picture() if callable(picture) else picture
+                    name = f'{bean:05d}{cam}'
+                    _, jpeg = cv2.imencode('.jpg', cv2.cvtColor(picture, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
+                    with open(os.path.join(self.folder, name + '.jpg'), 'wb') as f:
+                        f.write(jpeg.tobytes())
+                    line = dict(id=name, bean=bean, camera=cam, at=round(at, 2), colour=[round(float(v), 1) for v in lab])
+                    listing.write(json.dumps(line) + '\n')
+                    listing.flush()                    # the page may show the photos while the batch still runs
+                    self.saved += 1
+                except Exception:
+                    self.missing += 1
+
+    def close(self):
+        """Writes what is still waiting, then ends the thread."""
+        try:
+            self._waiting.put(None, timeout=5)
+        except queue.Full:
+            pass
+        self._thread.join(20)

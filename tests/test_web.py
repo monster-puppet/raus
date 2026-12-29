@@ -1,0 +1,441 @@
+"""The control program with the REAL hardware code, on stand-ins for the Pico and the cameras.
+
+Runs on any PC: python tests/test_web.py
+"""
+import base64
+import hashlib
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import types
+import urllib.error
+import urllib.request
+
+import numpy as np
+
+DATA = tempfile.mkdtemp(prefix='raus_web_')
+os.environ['RAUS_DATA'] = DATA
+os.environ['RAUS_PORTS'] = '18652,18653,18654'
+if not hasattr(time, 'CLOCK_BOOTTIME'):                    # Windows has no such clock
+    time.CLOCK_BOOTTIME = 0
+    time.clock_gettime = lambda clock: time.perf_counter()
+
+from helper import PI, Checks, until
+
+ok = Checks()
+
+# ---- a Pico and two cameras that are not there
+sent = []                              # every line that was sent to the Pico
+open_now = []                          # what is open at the moment: 'pico', ('cam', 0), ('cam', 1)
+cameras = [2]                          # how many cameras are plugged in
+mute = [False]                         # the Pico does not answer any more
+program = ['old program!']             # what the Pico says it runs
+received = bytearray()                 # the new program, as the Pico got it
+late = [0]                             # puffs that the Pico says came too late
+ahead = [0.0]                          # seconds that the cameras have left out
+
+
+class Serial:
+    port = 'TEST'
+
+    def __init__(self, *args, **more):
+        self.answers = []
+        open_now.append('pico')
+
+    def write(self, data):
+        line = data.decode().strip()
+        sent.append(line)
+        words = line.split()
+        if mute[0]:
+            return
+        if words[0] == 'T':
+            self.answers.append(f'T {words[1]} {int(time.perf_counter() * 1e6) & 0x3FFFFFFF}')
+        if words[0] == 'S':
+            self.answers.append(f'S 2.000 1 5 {late[0]}')
+        if words[0] == 'I':
+            self.answers.append('I ' + program[0])
+        if words[0] == 'U':
+            received.clear()
+            self.answers.append('U 0')
+        if words[0] == 'W':
+            received.extend(base64.b64decode(words[2]))
+            self.answers.append(f'W {len(received)}')
+        if words[0] == 'Y':
+            ok('Pico gets the whole new program', hashlib.sha256(received).hexdigest() == words[1])
+            program[0] = words[1][:12]
+            self.answers.append('Y 1')
+        if words[0] == 'F':
+            self.answers.append('F 1')
+
+    def readline(self):
+        if self.answers:
+            return (self.answers.pop(0) + '\n').encode()
+        time.sleep(0.01)
+        return b''
+
+    def close(self):
+        open_now.remove('pico')
+
+
+class Request:
+    def get_metadata(self):
+        return dict(SensorTimestamp=int((time.perf_counter() + ahead[0]) * 1e9))
+
+    def make_array(self, name):
+        return np.full((432, 768, 3), 12, np.uint8)
+
+    def release(self):
+        pass
+
+
+class Camera:
+    global_camera_info = staticmethod(lambda: [0] * cameras[0])
+
+    def __init__(self, number):
+        self.number = number
+        assert ('cam', number) not in open_now, 'camera still open'
+        open_now.append(('cam', number))
+
+    def create_video_configuration(self, **settings):
+        return settings
+
+    def configure(self, settings):
+        pass
+
+    def set_controls(self, settings):
+        pass
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def close(self):
+        open_now.remove(('cam', self.number))
+
+    def capture_array(self):
+        return np.full((432, 768, 3), 12, np.uint8)
+
+    def capture_request(self):
+        time.sleep(1 / 120)
+        return Request()
+
+
+sys.modules['serial'] = types.SimpleNamespace(Serial=Serial)
+sys.modules['picamera2'] = types.SimpleNamespace(Picamera2=Camera)
+sys.modules['libcamera'] = types.SimpleNamespace(controls=types.SimpleNamespace(AfModeEnum=types.SimpleNamespace(Manual=0)))
+
+import sorter.machine as machine
+from control.control import Control
+from control.records import Records
+from control.server import serve
+from sorter.beans import OWN
+
+machine.glob.glob = lambda pattern: ['TEST'] if 'ACM' in pattern else []
+
+control = Control()
+control.screen.inputs = os.path.join(DATA, 'none*')        # no real touchscreen in a test
+control.cal['machine'] = 1.5
+control.profiles.put('test', 'Test', colour=dict(w=[1.0, 0, 0], limit=50.0, good=[30.0, 0, 0]),
+                     start={key: control.cal[key] for key in OWN})
+free = lambda: until(lambda: not control.busy()) and not open_now
+
+# ---- the cameras for the Cameras page
+for round_ in (1, 2):
+    control.eye.want()
+    ok(f'cameras on, round {round_}', until(lambda: control.show()['cams']) and not control.busy())
+    picture = until(lambda: control.picture('A'))          # the first picture of camera A may come a moment after that of B
+    ok('picture', picture and picture[:2] == b'\xff\xd8')
+    ok('nobody looks: all closed again', until(lambda: not open_now, 12) and not control.show()['cams'])
+ok('Pico was updated only once', sum(line[0] == 'U' for line in sent) == 1)
+
+# ---- jobs
+control.start('sort')
+until(lambda: control.state == 'running' and any(line[0] == 'V' for line in sent))
+time.sleep(0.5)
+lost = control.machine.lost
+before = lost()
+late[0] = 3                                                # the Pico says: three puffs came too late
+ahead[0] += 10.0                                           # and both cameras leave out ten seconds of pictures
+ok('the machine counts the pictures that the cameras left out and the puffs that reached the Pico too late',
+   until(lambda: lost()[0] >= before[0] + 2 * 1190 and lost()[1] == before[1] + 3, 5), (before, lost()))
+late[0] = 0
+sent.clear()
+control.stop()
+free()
+kinds = {line[0] for line in sent}
+ok('after stop only X, S and T are sent: ' + ' '.join(sorted(kinds)), kinds <= set('XST') and 'X' in kinds)
+
+control.start('sort')
+began = time.time()
+ok('no beans: switches itself off', until(lambda: control.state == 'done', 25))
+print('    after %.0f s' % (time.time() - began))
+ok('closed', free())
+
+control.start('trays')
+until(lambda: control.state == 'running')
+control.set_trays([55, 0.4, 52, 0.7])
+ok('tray sliders reach the Pico', until(lambda: 'V 55.0 0.400 52.0 0.700' in sent))
+control.stop()
+ok('closed', free())
+
+# a second tap on Stop at the very moment the job ends
+ended, leave = threading.Event(), threading.Event()
+run = control._run
+
+
+def run_and_stay(job):
+    """The thread of a job is still there for a moment after the job has said how it ended."""
+    run(job)
+    ended.set()
+    leave.wait(10)
+
+
+control._run = run_and_stay
+control.start('trays')
+until(lambda: control.state == 'running')
+control.stop()
+ended.wait(10)
+control.stop()
+ok('a stop at the moment a job ends does not leave it on "stopping"', control.state == 'idle', control.state)
+leave.set()
+control._run = run
+ok('closed', free())
+
+write_down = control._write_down
+control._write_down = lambda: 1 / 0
+control.start('trays')
+until(lambda: control.state == 'running')
+control.stop()
+ok('a job that cannot finish cleanly still ends, with a message',
+   until(lambda: not control.busy()) and control.state == 'error' and control.error == 'division by zero' and not open_now,
+   (control.state, control.error))
+control._write_down = write_down
+
+control.start('calibrate')
+ok('asks for paper', until(lambda: control.question))
+control.stop()
+ok('cancel at a question changes nothing', free() and control.state == 'idle' and not os.path.exists(control.calibration_file))
+
+control.eye.want()
+until(lambda: control.show()['cams'])
+control.start('trays')
+ok('a job closes the cameras first', until(lambda: control.state == 'running') and open_now == ['pico'])
+control.eye.want()
+ok('and they stay closed', open_now == ['pico'] and not control.show()['cams'])
+control.stop()
+ok('closed', free())
+
+control.eye.want()
+time.sleep(0.2)
+control.start('sort')
+ok('also while they are still opening', until(lambda: control.state == 'running' and control.show()['cams']) and len(open_now) == 3)
+control.stop()
+ok('closed', free())
+
+# ---- things that are missing or break
+cameras[0] = 1
+control.eye.want()
+ok('one camera missing', until(lambda: control.show()['eye']) and not open_now)
+print('   ', control.eye.error)
+control.start('sort')
+ok('and when sorting', free() and control.error)
+cameras[0] = 2
+control.eye._failed = 0                                # do not wait before the cameras are tried again
+
+control.start('sort')
+until(lambda: control.show()['cams'])
+mute[0] = True
+ok('Pico silent: stops with a message', until(lambda: not control.busy(), 15) and control.error)
+print('   ', control.error)
+ok('closed', not open_now)
+mute[0] = False
+
+machine.glob.glob = lambda pattern: []
+control.start('trays')
+ok('no Pico', free() and control.error)
+print('   ', control.error)
+machine.glob.glob = lambda pattern: ['TEST'] if 'ACM' in pattern else []
+
+# ---- what is kept of a batch
+results = control.records.all()
+ok('every sorting run left a line, numbered in order',
+   [result['n'] for result in results] == list(range(1, len(results) + 1)) and len(results) == 5, results)
+ok('with its outcome', [result['outcome'] for result in results] == ['stopped', 'finished', 'stopped', 'failed', 'failed'],
+   [result['outcome'] for result in results])
+ok('and what it was sorted with', all(result['profile'] == 'test' and set(result['settings']) == {'target_rate', 'strict', 'stop_after', 'pressure'}
+                                      for result in results))
+ok('a batch without a single bean has no timing readout', all('timing' not in result for result in results), results)
+with open(control.records.lines, 'ab') as f:
+    f.write(b'\n{"batch": "cut short by a power c')
+ok('a line cut short by a power cut is passed over', len(control.records.all()) == 5 and control.records.all(after=3)[0]['n'] == 4)
+
+# ---- History: the timing readout of a batch is passed on, if it has one
+other = Records(os.path.join(DATA, 'other'), os.path.join(DATA, 'other', 'batches.csv'))
+batch = dict(batch='b1', name='Before', outcome='finished', profile='test', started=1.0, ended=61.0, seconds=60, beans=100, removed=5)
+tight = dict(pictures=9, age_ms=[12.0, 12.0, 12.2], decisions=9, left_ms=[8.0, 3.0, 2.0], hurried=1, skipped=0, too_late=0, late_at_pico=0)
+other.keep(dict(batch))
+other.keep(dict(batch, name='Now', timing=tight))
+rows = other.history(control.profiles)
+ok('History passes the timing readout on, and a batch from before version 2.1.0 looks as it always did',
+   [row['name'] for row in rows] == ['Now', 'Before'] and rows[0].get('timing') == tight
+   and set(rows[1]) == {'start', 'name', 'beans', 'quakers', 'seconds', 'finished', 'profile'}, rows)
+
+# ---- wishes that are refused
+state_before = control.state
+try:
+    control.start('sort', use=dict(strict='much'))
+    refused = False
+except ValueError:
+    refused = True
+ok('a wish that cannot be right is refused and changes nothing', refused and control.state == state_before and not control.busy())
+ok('unknown beans', control.start('sort', profile='nothing') == 'unknown_profile')
+started = control.start('sort', id='one')
+control.stop()
+free()
+ok('the same batch is not started twice', started is None and control.start('sort', id='one') == 'used')
+ok('new beans need a name', control.start('teach') == 'no_name')
+control.cal['machine'] = None
+ok('a machine that is not calibrated does not sort', control.start('sort') == 'not_calibrated' and control.start('trays') is None)
+control.stop()
+free()
+control.cal['machine'] = 1.5
+
+# ---- the page server
+server = serve(control)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+ADDRESS = 'http://127.0.0.1:18652'
+
+
+def ask(path, wish=None, method=None, **headers):
+    """One request to the page server: (status, headers, body)."""
+    data = None if wish is None else json.dumps(wish).encode()
+    if data is not None:
+        headers.setdefault('Content-Type', 'application/json')
+    request = urllib.request.Request(ADDRESS + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return answer.status, answer.headers, answer.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers, error.read()
+    except (urllib.error.URLError, ConnectionError):       # the server hung up without reading the rest
+        return 0, {}, b''
+
+
+status, headers, body = ask('/state')
+state = json.loads(body)
+ok('the page can read the state', status == 200 and state['state'] in ('idle', 'error') and headers['Cache-Control'] == 'no-store', state)
+ok('with everything the page shows', set(state) >= {
+    'version', 'setup', 'leaving', 'dark', 'prefs', 'state', 'job', 'virtual', 'ready', 'profiles', 'profile', 'using', 'wrong',
+    'lesson', 'photos', 'roast', 'retime', 'lines', 'question', 'error', 'result', 'batch', 'batch_id', 'by', 'countdown',
+    'resting', 'tray', 'set', 'limits', 'cams', 'eye'}, sorted(state))
+status, headers, body = ask('/')
+ok('the page itself', status == 200 and headers['Content-Type'].startswith('text/html') and b'<html' in body.lower())
+ok('its font and its picture', ask('/inter.woff2')[1]['Content-Type'] == 'font/woff2' and ask('/hero.jpg')[1]['Content-Type'] == 'image/jpeg')
+ok('only from this machine itself', ask('/state', Host='evil.example')[0] == 403 and ask('/stop', {}, Host='evil.example')[0] == 403)
+ok('no other website may send wishes', ask('/stop', {}, Origin='http://evil.example')[0] == 403
+   and ask('/stop', {}, Origin='http://127.0.0.1:18652')[0] == 200)
+ok('wishes are JSON', ask('/stop', {}, **{'Content-Type': 'text/plain'})[0] == 403)
+ok('and short', ask('/stop', dict(x='y' * 5000))[0] in (413, 0))
+ok('unknown addresses', ask('/nothing')[0] == 404 and ask('/nothing', {})[0] == 404 and ask('/start', dict(job='dance'))[0] == 404
+   and ask('/pretend', dict(roast='dark'))[0] == 404)
+ok('a wish that makes no sense', ask('/trays', dict(v=[1, 2]))[0] == 400 and ask('/results?after=x')[0] == 400)
+status, _, body = ask('/start', dict(job='sort', profile='nothing'))
+ok('why a job does not start', json.loads(body) == dict(error='This bean profile does not exist.', code='unknown_profile', batch=None), body)
+status, _, body = ask('/results?after=3')
+ok('results for the connected apps', [result['n'] for result in json.loads(body)] == [4, 5, 6], body)
+ok('history for the page', ask('/history')[0] == 200 and isinstance(json.loads(ask('/history')[2]), list))
+ok('no photos without a lesson', ask('/teach')[0] == 404 and ask('/teach/0')[0] == 404 and ask('/removed/00001A')[0] == 404
+   and json.loads(ask('/removed')[2]) == [])
+ok('no codes without the own Wi-Fi', ask('/net/wifi.png')[0] == 404 and ask('/net')[0] == 200)
+status, _, body = ask('/link/state')
+ok('without the connection program the page hears so', status == 503 and json.loads(body)['off'] is True, body)
+
+# films, also in pieces
+PAGE = os.path.join(PI, 'page')
+film = os.path.join(PAGE, 'films', 'boxes.mp4')
+with open(film, 'rb') as f:
+    whole = f.read()
+status, headers, body = ask('/films/boxes.mp4')
+ok('a film', status == 200 and body == whole and headers['Content-Type'] == 'video/mp4' and headers['Accept-Ranges'] == 'bytes'
+   and headers['Cache-Control'] == 'max-age=86400')
+size = len(whole)
+for wanted, first, last in (('bytes=0-99', 0, 99), ('bytes=100-', 100, size - 1), ('bytes=-50', size - 50, size - 1),
+                            (f'bytes=10-{size + 500}', 10, size - 1)):
+    status, headers, body = ask('/films/boxes.mp4', Range=wanted)
+    ok('a piece of a film: ' + wanted, status == 206 and body == whole[first:last + 1]
+       and headers['Content-Range'] == f'bytes {first}-{last}/{size}' and headers['Content-Length'] == str(last - first + 1),
+       (status, headers.get('Content-Range')))
+ok('a piece that does not exist', ask('/films/boxes.mp4', Range=f'bytes={size + 5}-')[0] == 416)
+ok('a piece that makes no sense: the whole film', ask('/films/boxes.mp4', Range='bytes=a-b')[0] == 200)
+ok('no other files', ask('/films/..%2Fhero.jpg')[0] == 404 and ask('/films/nothing.mp4')[0] == 404 and ask('/page/..%2F..%2Fweb.py')[0] == 404
+   and ask('/page/index.html')[0] == 404)
+
+# the files of the page
+for name in sorted(os.listdir(PAGE)):
+    if name.endswith(('.css', '.js')):
+        status, headers, body = ask('/page/' + name)
+        kind = 'text/css' if name.endswith('.css') else 'text/javascript'
+        ok('page file ' + name, status == 200 and headers['Content-Type'].startswith(kind) and len(body) > 0)
+
+# the cameras over the page
+status, _, body = ask('/cam/A')
+ok('first look: the cameras are switched on', status in (200, 204))
+ok('then pictures come', until(lambda: ask('/cam/B')[0] == 200, 10) and ask('/cam/A')[2][:2] == b'\xff\xd8')
+ok('and go off again when nobody looks', until(lambda: not open_now, 12))
+
+status, _, body = ask('/start', dict(job='sort', batch='=1+1'))
+answer = json.loads(body)
+ok('start over the page', status == 200 and answer['error'] is None and answer['batch'], answer)
+ok('runs', until(lambda: json.loads(ask('/state')[2])['state'] == 'running'))
+ask('/stop', {})
+ok('stop over the page', free())
+ok('prefs are kept', json.loads(ask('/prefs', dict(standby=30))[2]) == dict(error=None) and json.loads(ask('/state')[2])['prefs'] == dict(standby=30)
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30))
+ok('setup step is kept', ask('/setup', dict(step=3))[0] == 200 and json.load(open(os.path.join(DATA, 'setup.json'))) == dict(step=3)
+   and Control().step == 3)
+ask('/setup', dict(step=None))
+ok('air pressure within its limits', ask('/settings', dict(pressure=9))[0] == 200 and control.cal['pressure'] == 2.2
+   and json.load(open(control.calibration_file))['pressure'] == 2.2)
+ok('bean profile: new, changed, chosen, removed',
+   json.loads(ask('/profile', dict(name='Kenya AA', settings=dict(strict=99)))[2])['error'] is None
+   and control.profiles.get('kenya-aa')['settings']['strict'] == 6
+   and json.loads(ask('/choose', dict(id='kenya-aa'))[2])['error'] is None and control.profiles.data['last'] == 'kenya-aa'
+   and json.loads(ask('/choose', dict(id='nothing'))[2])['error'] == 'This bean profile does not exist.'
+   and json.loads(ask('/profile', dict(id='kenya-aa', remove=True))[2])['error'] is None and not control.profiles.get('kenya-aa'))
+
+# wishes that save at the same moment: a double tap, or the touchscreen and a phone
+def press(path, wish):
+    for _ in range(25):
+        answers.append(ask(path, wish)[0])
+
+
+answers = []
+together = [threading.Thread(target=press, args=wish) for wish in (
+    ('/prefs', dict(standby=30)), ('/prefs', dict(standby=31)), ('/setup', dict(step=2)), ('/setup', dict(step=3)),
+    ('/settings', dict(pressure=1.5)), ('/settings', dict(pressure=1.6)))]
+for thread in together:
+    thread.start()
+for thread in together:
+    thread.join()
+ok('wishes that save at the same moment all get through', answers == [200] * 150
+   and json.load(open(os.path.join(DATA, 'prefs.json')))['standby'] in (30, 31)
+   and json.load(open(os.path.join(DATA, 'setup.json')))['step'] in (2, 3)
+   and json.load(open(control.calibration_file))['pressure'] in (1.5, 1.6), sorted(set(answers)))
+ask('/setup', dict(step=None))
+for nonsense in ('[1, 2]', '{"items": [1]}', 'null', '{'):
+    with open(os.path.join(DATA, 'nonsense.json'), 'w') as f:
+        f.write(nonsense)
+    ok('a profile file that makes no sense: no profiles, but it starts: ' + nonsense,
+       type(control.profiles)(os.path.join(DATA, 'nonsense.json'), dict(colour=None)).data == dict(last=None, items={}))
+ok('screen: dark and on again', ask('/screen', dict(on=False))[0] == 200 and control.screen.dark
+   and ask('/screen', dict(on=True))[0] == 200 and not control.screen.dark)
+server.shutdown()
+server.server_close()
+shutil.rmtree(DATA, ignore_errors=True)
+ok.end()

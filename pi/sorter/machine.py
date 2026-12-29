@@ -1,128 +1,333 @@
-"""The real machine: Pico over USB, two Camera Module 3. Same functions as twin.py, so the same calibration runs on both."""
-import time, threading, queue, glob, collections, os, hashlib, base64, cv2, numpy as np
-from .pictures import cut, find, newest
-from .vision import Finder
-now = lambda: time.clock_gettime(time.CLOCK_BOOTTIME)      # the clock the cameras use
+"""The real machine: a Pico on USB and two Camera Module 3.
 
-class Stopped(Exception): pass
+It answers the same calls as the virtual machine in twin.py, so the same calibration and the
+same sorting run on both.
+"""
+import base64
+import collections
+import glob
+import hashlib
+import os
+import queue
+import threading
+import time
+
+import cv2
+import numpy as np
+
+from .core import Stopped
+from .pictures import cut, find
+from .timing import missing
+from .vision import Finder
+
+FRAME_RATE = 120                       # pictures per second of each camera. Some camera cables only manage 90
+PICTURE_SIZE = (768, 432)              # what the program looks at: half the size of what the chip reads
+CHIP_SIZE = (1536, 864)
+STAMP_TO_PICTURE = 0.004               # seconds from the time stamp that a camera gives a picture to the picture itself
+FIRMWARE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'pico', 'app.py')
+
+now = lambda: time.clock_gettime(time.CLOCK_BOOTTIME)      # the clock that the cameras use
+
 
 class Pico:
-    def __init__(s, port=None):
+    """The Pico does everything that has to happen at an exact moment: valves, trays, pump and light.
+
+    One line of text per command. The commands themselves are explained in pico/app.py.
+    """
+
+    def __init__(self, port=None):
         import serial
-        ports = [port] if port else glob.glob('/dev/serial/by-id/*MicroPython*') + glob.glob('/dev/ttyACM*')
-        if not ports: raise RuntimeError('The Pico was not found. Check its USB cable.')
-        s.p = serial.Serial(ports[0], 115200, timeout=.5); s.lock = threading.Lock(); s.off = 0.; s.locked = False; s.status = [0.] * 4; s.check(); s.sync(); s.alive = True
-        s.th = threading.Thread(target=s._beat, daemon=True); s.th.start()
-    def check(s, file=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'pico', 'app.py')):
-        """the Pico must run the program that belongs to this version. If not, it gets it now, over the USB cable"""
+        ports = [port] if port else self._ports()
+        if not ports:
+            raise RuntimeError('The Pico was not found. Check its USB cable.')
+        self.serial = serial.Serial(ports[0], 115200, timeout=0.5)
+        self.lock = threading.Lock()
+        self.offset = 0.0              # the clock of the Pico minus our clock, in microseconds
+        self.locked = False
+        self.status = [0.0] * 4        # bar, pump on, seconds the pump has run, puffs that came too late
+        self.error = None
+        self.check()
+        self.sync()
+        self.alive = True
+        self._thread = threading.Thread(target=self._beat, daemon=True)
+        self._thread.start()
+
+    @staticmethod
+    def _ports():
+        return glob.glob('/dev/serial/by-id/*MicroPython*') + glob.glob('/dev/ttyACM*')
+
+    def check(self, file=FIRMWARE):
+        """The Pico must run the program that belongs to this version. If it does not, it gets it now, over the USB cable."""
         try:
-            with open(file, 'rb') as f: b = f.read().replace(b'\r\n', b'\n')
-        except OSError: return
-        h = hashlib.sha256(b).hexdigest()
-        try: i = s.ask('I', 'I')
+            with open(file, 'rb') as f:
+                program = f.read().replace(b'\r\n', b'\n')
+        except OSError:
+            return
+        wanted = hashlib.sha256(program).hexdigest()
+        try:
+            running = self.ask('I', 'I')
         except RuntimeError as e:
-            if 'Pico: ' not in str(e): raise
-            i = None                                           # a program from before this could be done
-        if i is None or i and i[0] == h[:12]: return
-        s.ask(f'U {len(b)}', 'U')
-        for n in range(0, len(b), 120): s.ask(f'W {n // 120} {base64.b64encode(b[n:n + 120]).decode()}', 'W')
-        s.ask(f'Y {h}', 'Y'); port = s.p.port; s.p.close(); end = time.time() + 20; import serial
-        while True:                                            # it starts again: the USB connection goes away for a moment
-            time.sleep(1.)
-            try: s.p = serial.Serial((glob.glob('/dev/serial/by-id/*MicroPython*') + glob.glob('/dev/ttyACM*') + [port])[0], 115200, timeout=.5); i = s.ask('I', 'I'); break
-            except Exception:
-                if time.time() > end: raise RuntimeError('The Pico does not answer after its update. Pull the plug, wait ten seconds, and try again.')
-        if i[0] != h[:12]: raise RuntimeError('The Pico went back to its old program. The update of the Pico did not work.')
-    def _allowed(s, line):                                     # after halt() only questions and "all off" go through
-        if s.locked and line[0] not in 'STXI': raise Stopped()
-    def halt(s): s.locked = True; s.tell('X')                  # everything off at once, from any thread
-    def close(s): s.alive = False; s.th.join(3); s.p.close()
-    def ask(s, line, head):
-        with s.lock:
-            s._allowed(line); s.p.write((line + '\n').encode()); end = time.time() + 1.5
-            while time.time() < end:
-                r = s.p.readline().decode(errors='ignore').split()
-                if r and r[0] == 'E': raise RuntimeError('Pico: ' + ' '.join(r[1:]))
-                if r and r[0] == head: return r[1:]
-        raise RuntimeError('The Pico does not answer. Check the USB cable.')
-    def tell(s, line):
-        with s.lock: s._allowed(line); s.p.write((line + '\n').encode())
-    def sync(s, n=15):
-        best = (9., 0)
-        for i in range(n):
-            a = now(); us = int(s.ask(f'T {i}', 'T')[1]); b = now()
-            if b - a < best[0]: best = (b - a, us - (a + b) / 2 * 1e6)
-        s.off = best[1]
-    def us(s, t): return int(t * 1e6 + s.off) & 0x3FFFFFFF     # MicroPython ticks_us wraps at 2^30
-    def _beat(s):
-        k = 0
-        while s.alive:
-            time.sleep(.25); k += 1
+            if 'Pico: ' not in str(e):
+                raise
+            return                                         # a program from before the Pico could do this
+        if running and running[0] == wanted[:12]:
+            return
+        self.ask(f'U {len(program)}', 'U')
+        for start in range(0, len(program), 120):
+            self.ask(f'W {start // 120} {base64.b64encode(program[start:start + 120]).decode()}', 'W')
+        self.ask(f'Y {wanted}', 'Y')
+        running = self._wait_for_restart()
+        if running[0] != wanted[:12]:
+            raise RuntimeError('The Pico went back to its old program. The update of the Pico did not work.')
+
+    def _wait_for_restart(self):
+        """The Pico starts again: its USB connection goes away for a moment. Returns what it then says it runs."""
+        import serial
+        port = self.serial.port
+        self.serial.close()
+        end = time.time() + 20
+        while True:
+            time.sleep(1.0)
             try:
-                s.status = [float(x) for x in s.ask('S', 'S')]
-                if k % 40 == 0: s.sync(5)
-            except Exception as e: s.error = str(e)
+                self.serial = serial.Serial((self._ports() + [port])[0], 115200, timeout=0.5)
+                return self.ask('I', 'I')
+            except Exception:
+                if time.time() > end:
+                    raise RuntimeError('The Pico does not answer after its update. Pull the plug, wait ten seconds, and try again.')
+
+    def _allowed(self, line):
+        """After halt() only questions and "all off" go through."""
+        if self.locked and line[0] not in 'STXI':
+            raise Stopped()
+
+    def halt(self):
+        """Everything off at once. Any thread may call this."""
+        self.locked = True
+        self.tell('X')
+
+    def close(self):
+        self.alive = False
+        self._thread.join(3)
+        self.serial.close()
+
+    def ask(self, line, head):
+        """Sends one line and waits for the answer that begins with `head`. Returns the words after it."""
+        with self.lock:
+            self._allowed(line)
+            self.serial.write((line + '\n').encode())
+            end = time.time() + 1.5
+            while time.time() < end:
+                words = self.serial.readline().decode(errors='ignore').split()
+                if words and words[0] == 'E':
+                    raise RuntimeError('Pico: ' + ' '.join(words[1:]))
+                if words and words[0] == head:
+                    return words[1:]
+        raise RuntimeError('The Pico does not answer. Check the USB cable.')
+
+    def tell(self, line):
+        """Sends one line that needs no answer."""
+        with self.lock:
+            self._allowed(line)
+            self.serial.write((line + '\n').encode())
+
+    def sync(self, tries=15):
+        """Compares the two clocks. The quickest of the answers tells it best."""
+        best = (9.0, 0)
+        for i in range(tries):
+            before = now()
+            pico_us = int(self.ask(f'T {i}', 'T')[1])
+            after = now()
+            if after - before < best[0]:
+                best = (after - before, pico_us - (before + after) / 2 * 1e6)
+        self.offset = best[1]
+
+    def us(self, t):
+        """A time of our clock, as the Pico counts it. MicroPython's ticks_us starts again at 2^30."""
+        return int(t * 1e6 + self.offset) & 0x3FFFFFFF
+
+    def _beat(self):
+        """Four times a second: how is the air? Every ten seconds the clocks are compared again."""
+        beats = 0
+        while self.alive:
+            time.sleep(0.25)
+            beats += 1
+            try:
+                self.status = [float(x) for x in self.ask('S', 'S')]
+                if beats % 40 == 0:
+                    self.sync(5)
+            except Exception as e:
+                self.error = str(e)
+
 
 class Machine:
-    def __init__(s, cal, port=None):
-        from picamera2 import Picamera2; from libcamera import controls
-        s.pico = Pico(port); s.cal = cal; s.q = queue.Queue(8); s.find = {}; s.cams = {}; s.dropped = 0; s.last = {}; s.ring = {n: collections.deque(maxlen=24) for n in 'AB'}; s.on = False; s.th = []
-        try: s._open(Picamera2, controls)
-        except BaseException: s.stop(); raise
-    def _open(s, Picamera2, controls):
-        cal = s.cal
-        if len(Picamera2.global_camera_info()) < 2: raise RuntimeError('Two cameras are needed. Check both camera cables.')
-        for name, i in (('A', 0), ('B', 1)):
-            c = Picamera2(i); s.cams[name] = c; c.configure(c.create_video_configuration(main=dict(size=(768, 432), format='RGB888'), sensor=dict(output_size=(1536, 864), bit_depth=10), buffer_count=6, controls=dict(FrameRate=120)))
-            g = cal['gains'] or (2., 2.); c.set_controls(dict(AeEnable=False, AwbEnable=False, ExposureTime=int(cal['exposure_us']), AnalogueGain=8., ColourGains=tuple(g), AfMode=controls.AfModeEnum.Manual, LensPosition=float(cal['focus']))); c.start(); s.find[name] = Finder()
-        s.pico.tell('L 1'); time.sleep(1.)
-        for n, c in s.cams.items(): s.find[n].learn([np.ascontiguousarray(c.capture_array()[:, :, ::-1]) for _ in range(25)])
-        s.on = True
-        s.th = [threading.Thread(target=s._loop, args=(n,), daemon=True) for n in 'AB']; [t.start() for t in s.th]
-    def _loop(s, n):
-        c, f = s.cams[n], s.find[n]
-        while s.on:
-            r = c.capture_request(); t = r.get_metadata()['SensorTimestamp'] / 1e9; a = cv2.cvtColor(r.make_array('main'), cv2.COLOR_BGR2RGB); r.release(); d = f(a); s.last[n] = (a, d); s.ring[n].append((t + .004, a, d))
-            try: s.q.put_nowait((n, t + .004, d))
-            except queue.Full: s.dropped += 1
-    def now(s): return now()
-    def snap(s, k):
-        r = [(c, find(s.ring[c], t, lab), lab) for c, t, lab in newest(k)]; return [(c, cut(q[0], q[1][0] / 2, q[1][1] / 2), lab) for c, q, lab in r if q]
-    def frames(s, seconds):
+    def __init__(self, cal, port=None):
+        from picamera2 import Picamera2
+        from libcamera import controls
+        self.pico = Pico(port)
+        self.cal = cal
+        self.cameras = {}
+        self.finders = {}
+        self.last = {}                 # for each camera its newest picture and the beans in it: the control page shows them
+        self.ring = {cam: collections.deque(maxlen=24) for cam in 'AB'}     # the last pictures: photos of single beans are cut from them
+        self.dropped = 0               # pictures that the program had no time for
+        self.skipped = {'A': 0, 'B': 0}                    # pictures that a camera left out, or that were gone before the program came for them
+        self._waiting = queue.Queue(8)
+        self._running = False
+        self._threads = []
+        try:
+            self._open(Picamera2, controls)
+        except BaseException:
+            self.stop()
+            raise
+
+    def _open(self, Picamera2, controls):
+        cal = self.cal
+        if len(Picamera2.global_camera_info()) < 2:
+            raise RuntimeError('Two cameras are needed. Check both camera cables.')
+        for cam, number in (('A', 0), ('B', 1)):
+            camera = Picamera2(number)
+            self.cameras[cam] = camera
+            camera.configure(camera.create_video_configuration(
+                main=dict(size=PICTURE_SIZE, format='RGB888'), sensor=dict(output_size=CHIP_SIZE, bit_depth=10),
+                buffer_count=6, controls=dict(FrameRate=FRAME_RATE)))
+            gains = cal['gains'] or (2.0, 2.0)
+            camera.set_controls(dict(
+                AeEnable=False, AwbEnable=False, ExposureTime=int(cal['exposure_us']), AnalogueGain=8.0,
+                ColourGains=tuple(gains), AfMode=controls.AfModeEnum.Manual, LensPosition=float(cal['focus'])))
+            camera.start()
+            self.finders[cam] = Finder()
+        self.pico.tell('L 1')                              # light on
+        time.sleep(1.0)
+        for cam, camera in self.cameras.items():           # nothing falls yet: this is what the empty machine looks like
+            self.finders[cam].learn([np.ascontiguousarray(camera.capture_array()[:, :, ::-1]) for _ in range(25)])
+        self._running = True
+        self._threads = [threading.Thread(target=self._watch, args=(cam,), daemon=True) for cam in 'AB']
+        for thread in self._threads:
+            thread.start()
+
+    def _watch(self, cam):
+        """One thread per camera: takes each picture as it comes and finds the beans in it."""
+        camera, finder = self.cameras[cam], self.finders[cam]
+        before = None                                      # the time of the picture before this one
+        while self._running:
+            request = camera.capture_request()
+            t = request.get_metadata()['SensorTimestamp'] / 1e9 + STAMP_TO_PICTURE
+            if before is not None:
+                self.skipped[cam] += missing(t - before, 1 / FRAME_RATE)
+            before = t
+            picture = cv2.cvtColor(request.make_array('main'), cv2.COLOR_BGR2RGB)
+            request.release()
+            beans = finder(picture)
+            self.last[cam] = (picture, beans)
+            self.ring[cam].append((t, picture, beans))
+            try:
+                self._waiting.put_nowait((cam, t, beans))
+            except queue.Full:
+                self.dropped += 1
+
+    def now(self):
+        return now()
+
+    def frames(self, seconds):
+        """What both cameras see for so many seconds, as (camera, time, beans)."""
         end = now() + seconds
         while now() < end:
-            if s.pico.locked: raise Stopped()
-            if getattr(s.pico, 'error', None): raise RuntimeError(s.pico.error)
-            try: yield s.q.get(timeout=.1)
-            except queue.Empty: pass
-    def trays(s, h1, p1, h2, p2): s.pico.tell(f'V {h1:.1f} {p1:.3f} {h2:.1f} {p2:.3f}')
-    def fire(s, v, on, ln):
-        if on < now() + .0015: return False
-        s.pico.tell(f'F {v} {s.pico.us(on)} {int(ln * 1e6)}'); return True
-    def bar(s): return float(s.pico.ask('S', 'S')[0])
-    def pump_to(s, bar, wait):
-        s.pico.tell(f'P {bar}'); end = time.time() + wait
-        while time.time() < end and s.bar() < bar - .1: time.sleep(.2)
-        return s.bar()
-    def leak(s, sec): p = s.bar(); s.pico.tell('P 0'); a = s.bar(); time.sleep(sec); b = s.bar(); s.pico.tell(f"P {s.cal['pressure']}"); time.sleep(2); return max(0., a - b)
-    def dip(s, v, us): time.sleep(.6); return [int(x) for x in s.pico.ask(f'D {v} {us}', 'D')]
-    def white(s):
-        """white paper in view: set the colour balance and the light level"""
-        c = s.cams['B']; g = [2., 2.]
+            if self.pico.locked:
+                raise Stopped()
+            if self.pico.error:
+                raise RuntimeError(self.pico.error)
+            try:
+                yield self._waiting.get(timeout=0.1)
+            except queue.Empty:
+                pass
+
+    def lost(self):
+        """What did not come in time since the machine was switched on: pictures that the sorter never got,
+        and puffs that reached the Pico too late."""
+        return sum(self.skipped.values()) + self.dropped, int(self.pico.status[3])
+
+    def look(self, cam):
+        """The newest picture of one camera and the beans in it, or None before the first picture."""
+        return self.last.get(cam)
+
+    def snap(self, track):
+        """Photos of one bean, cut from the newest picture of each camera that saw it: (camera, photo, [L, a, b])."""
+        photos = []
+        for cam, t, lab in track.newest_looks():
+            found = find(self.ring[cam], t, lab)
+            if found:
+                picture, bean = found
+                photos.append((cam, cut(picture, bean[0] / 2, bean[1] / 2), lab))
+        return photos
+
+    # ---- what the Pico does
+    def trays(self, hz1, power1, hz2, power2):
+        self.pico.tell(f'V {hz1:.1f} {power1:.3f} {hz2:.1f} {power2:.3f}')
+
+    def fire(self, valve, on, length):
+        """A puff of this valve at the time `on`. False if that is too soon to still reach the Pico."""
+        if on < now() + 0.0015:
+            return False
+        self.pico.tell(f'F {valve} {self.pico.us(on)} {int(length * 1e6)}')
+        return True
+
+    def bar(self):
+        return float(self.pico.ask('S', 'S')[0])
+
+    def pump_to(self, bar, wait):
+        """Fills the tank. Returns the pressure that was reached within `wait` seconds."""
+        self.pico.tell(f'P {bar}')
+        end = time.time() + wait
+        while time.time() < end and self.bar() < bar - 0.1:
+            time.sleep(0.2)
+        return self.bar()
+
+    def leak(self, seconds):
+        """How much pressure is lost in so many seconds, with the pump off."""
+        self.bar()                     # a Pico that does not answer is noticed here, before anything is changed
+        self.pico.tell('P 0')
+        before = self.bar()
+        time.sleep(seconds)
+        after = self.bar()
+        self.pico.tell(f"P {self.cal['pressure']}")
+        time.sleep(2)
+        return max(0.0, before - after)
+
+    def dip(self, valve, microseconds):
+        """Opens one valve and returns what the pressure sensor read meanwhile, every half millisecond."""
+        time.sleep(0.6)
+        return [int(x) for x in self.pico.ask(f'D {valve} {microseconds}', 'D')]
+
+    def white(self):
+        """White paper is in front of camera B: sets the colour balance of both cameras. Returns the colour of the paper."""
+        camera = self.cameras['B']
+        gains = [2.0, 2.0]
         for _ in range(8):
-            a = c.capture_array()[100:330, 150:600, ::-1].reshape(-1, 3).astype(float); m = np.median(a, 0); g = [float(np.clip(g[0] * m[1] / max(m[0], 1), .5, 8)), float(np.clip(g[1] * m[1] / max(m[2], 1), .5, 8))]
-            for k in s.cams.values(): k.set_controls(dict(ColourGains=tuple(g)))
-            time.sleep(.3)
-        s.cal['gains'] = g; return m
-    def halt(s): s.pico.halt()
-    def stop(s):
-        """everything off, and let go of the cameras and the Pico so that the next run can open them again"""
-        s.on = False
-        try: s.pico.halt()
+            paper = camera.capture_array()[100:330, 150:600, ::-1].reshape(-1, 3).astype(float)
+            colour = np.median(paper, 0)
+            gains = [float(np.clip(gains[0] * colour[1] / max(colour[0], 1), 0.5, 8)),
+                     float(np.clip(gains[1] * colour[1] / max(colour[2], 1), 0.5, 8))]
+            for each in self.cameras.values():
+                each.set_controls(dict(ColourGains=tuple(gains)))
+            time.sleep(0.3)
+        self.cal['gains'] = gains
+        return colour
+
+    def halt(self):
+        self.pico.halt()
+
+    def stop(self):
+        """Everything off, and lets go of the cameras and the Pico so that the next run can open them again."""
+        self._running = False
+        try:
+            self.pico.halt()
         finally:
-            [t.join(2) for t in s.th]
-            for c in s.cams.values():
-                for f in (c.stop, c.close):
-                    try: f()
-                    except Exception: pass
-            s.pico.close()
+            for thread in self._threads:
+                thread.join(2)
+            for camera in self.cameras.values():
+                for close in (camera.stop, camera.close):
+                    try:
+                        close()
+                    except Exception:
+                        pass
+            self.pico.close()

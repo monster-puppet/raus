@@ -1172,11 +1172,17 @@
       ]
      },
      "external_ref": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "maxLength": 200
      },
      "metadata": {
-      "type": "object",
+      "type": [
+       "object",
+       "null"
+      ],
       "description": "At most 2 kB"
      },
      "outcome": {
@@ -1188,11 +1194,17 @@
       ]
      },
      "started_at": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "format": "date-time"
      },
      "ended_at": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "format": "date-time"
      },
      "seconds": {
@@ -1220,7 +1232,10 @@
       ]
      },
      "settings": {
-      "type": "object",
+      "type": [
+       "object",
+       "null"
+      ],
       "properties": {
        "target_rate": {
         "type": "number"
@@ -1281,11 +1296,17 @@
       "$ref": "#/components/schemas/SomeSettings"
      },
      "external_ref": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "maxLength": 200
      },
      "metadata": {
-      "type": "object",
+      "type": [
+       "object",
+       "null"
+      ],
       "description": "At most 2 kB"
      },
      "created_at": {
@@ -1366,7 +1387,10 @@
       "type": "integer"
      },
      "batch": {
-      "type": "object",
+      "type": [
+       "object",
+       "null"
+      ],
       "properties": {
        "id": {
         "type": "string"

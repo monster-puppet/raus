@@ -1,0 +1,187 @@
+// The tab Settings: the tiles of the menu, and behind them the pages for calibration,
+// air pressure, trays and the screen. Wi-Fi and firmware have their own files.
+import { $, attribute, icon, make, setOnce } from './dom.js';
+import { busy, handsOff, link, machine, post, touch } from './machine.js';
+import { slider } from './slider.js';
+import { SETTINGS, show } from './tabs.js';
+import { network } from './wifi.js';
+
+const { applyLook, systemDark } = window;       // from look.js
+
+const LOOKS = { bright: 'Bright', dark: 'Dark' };
+// minutes until the screen goes dark, and the words for them
+const STANDBY = [[2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [20, '20 minutes'], [60, '1 hour'], [0, 'Never']];
+// the settings of the machine that have a slider: [name, value in words, step]
+const MACHINE_SLIDERS = {
+  pressure: ['Air pressure', v => v.toFixed(1) + ' bar', .1],
+};
+// the four sliders of the trays: [name, least, most, step]
+const TRAY_SLIDERS = [
+  ['Tray 1, shakes per second', 42, 70, 1],
+  ['Tray 1, strength', 0, 1, .05],
+  ['Tray 2, shakes per second', 42, 70, 1],
+  ['Tray 2, strength', 0, 1, .05],
+];
+// what the calibration does, in its order: [name, what it does]
+export const CALIBRATION_STEPS = [
+  ['Air', 'Fills up and looks for leaks'],
+  ['Valves', 'Opens each valve once'],
+  ['Trays', 'Finds the best shaking speed'],
+  ['Cameras', 'Lines up both cameras'],
+  ['Puffs', 'Learns the right moment to shoot'],
+];
+
+export function startSettings() {
+  // the menu: every tile shows how things are, and opens its own page
+  Object.keys(SETTINGS).forEach((key, i) => {
+    const tile = make('button', {
+      innerHTML: icon(SETTINGS[key][1]) + '<div><b></b><small></small></div>' + icon('next_'),
+      onclick: () => show('mach', key),
+    });
+    tile.style.setProperty('--i', i);
+    tile.id = 'g_' + key;
+    tile.querySelector('b').textContent = SETTINGS[key][0];
+    $('tiles').append(tile);
+  });
+
+  for (const look in LOOKS) {
+    const button = make('button', {
+      textContent: LOOKS[look],
+      onclick: () => {
+        try {
+          localStorage.look = look;
+        } catch (e) {
+          // this browser keeps nothing: the choice holds until the page is closed
+        }
+        chooseLook(look);
+      },
+    });
+    button.dataset.v = look;
+    button.setAttribute('role', 'radio');
+    $('look').append(button);
+  }
+  systemDark.onchange = () => chooseLook();
+  addEventListener('storage', () => chooseLook());
+
+  for (const [minutes, words] of STANDBY) {
+    const button = make('button', {
+      textContent: words,
+      onclick: () => {
+        touch();
+        showStandby(minutes);
+        post('/prefs', { standby: minutes });
+      },
+    });
+    button.dataset.v = minutes;
+    button.setAttribute('role', 'radio');
+    $('stby').append(button);
+  }
+
+  $('tray').onclick = () => post(machine.job == 'trays' && busy() ? '/stop' : '/start', { job: 'trays' });
+  $('calall').onclick = () => post('/start', { job: 'calibrate' });
+}
+
+// Bright or dark. Without a choice: what this screen has chosen before, or what the device wants.
+export function chooseLook(choice) {
+  applyLook(choice);
+  for (const button of $('look').children) {
+    button.setAttribute('aria-checked', button.dataset.v == document.documentElement.dataset.look);
+  }
+  if (machine.prefs) showStandby(machine.prefs.standby);
+}
+
+function showStandby(minutes) {
+  for (const button of $('stby').children) attribute(button, 'aria-checked', button.dataset.v == minutes);
+  const named = STANDBY.find(entry => entry[0] == minutes) || [0, minutes + ' minutes'];
+  const standby = minutes ? 'standby after ' + named[1] : 'no standby';
+  writeTile('scr', LOOKS[document.documentElement.dataset.look] + ', ' + standby);
+}
+
+// The small line of a tile, and the orange dot that says: look here.
+function writeTile(key, text, dot) {
+  const tile = $('g_' + key);
+  const small = tile.querySelector('small');
+  if (small.textContent != text) small.textContent = text;
+  tile.classList.toggle('new', !!dot);
+}
+
+export function drawMenu() {
+  const m = machine;
+  const calibrating = m.job == 'calibrate' && busy();
+  const calibration = calibrating ? 'Running now'
+    : !m.ready ? 'Not done yet'
+    : m.retime ? 'Needed again, the air pressure was changed'
+    : 'Done';
+  writeTile('cal', calibration, !m.ready || m.retime);
+  writeTile('air', m.set.pressure.toFixed(1) + ' bar');
+  writeTile('trays', m.job == 'trays' && busy() ? 'Running now' : 'Test and fine-tune');
+  const now = network && network.now;
+  writeTile('wifi', !now ? '' : now.ssid ? now.ssid : now.wired ? 'Connected by cable' : 'Not connected');
+  const update = link && link.update;
+  const found = update && update.found;
+  writeTile('soft', found ? 'Version ' + found.version + ' is ready' : 'Version ' + m.version, found);
+  if (handsOff()) showStandby(m.prefs.standby);
+}
+
+// The sliders are made once, with the limits that the machine names.
+export function makeSliders() {
+  for (const key in MACHINE_SLIDERS) {
+    const [name, words, step] = MACHINE_SLIDERS[key];
+    const [least, most] = machine.limits[key];
+    slider('sliders', 's_' + key, name, least, most, step, words, value => post('/settings', { [key]: value }));
+  }
+  TRAY_SLIDERS.forEach(([name, least, most, step], n) => {
+    const words = value => step < 1 ? Math.round(value * 100) + ' %' : value;
+    const send = () => post('/trays', { v: [0, 1, 2, 3].map(q => +$('r_' + q).value) });
+    slider('trays', 'r_' + n, name, least, most, step, words, send);
+  });
+}
+
+export function drawCalibrateButton(working) {
+  $('calall').disabled = working;
+  $('retime').hidden = !machine.retime;
+}
+
+export function drawTrayButton(working) {
+  const testing = working && machine.job == 'trays';
+  setOnce($('tray'), testing, icon(testing ? 'halt' : 'play') + (testing ? 'Stop tray test' : 'Start tray test'));
+  $('tray').disabled = working && !testing;
+}
+
+// The five steps of the calibration: done, running now, or still to come.
+export function drawCalibration(working) {
+  const calibrating = machine.job == 'calibrate';
+  const lineOf = name => calibrating && machine.lines.find(line => line.startsWith(name + ':'));
+  let now = working && calibrating && !machine.question;
+  let html = '';
+  let count = 0;
+  for (const [name, about] of CALIBRATION_STEPS) {
+    count++;
+    const line = lineOf(name);
+    const state = line ? 'ok' : now ? 'now' : '';
+    if (state == 'now') now = false;
+    html += `<li class="${state}"><i>${line ? '✓' : count}</i><b>${name}</b><small data-t="${name}">${about}</small></li>`;
+  }
+  const list = $('steps');
+  if (list.dataset.k == html) return;
+  list.dataset.k = html;
+  list.innerHTML = html;
+  // a finished step shows what the machine has measured
+  for (const small of list.querySelectorAll('small')) {
+    const line = lineOf(small.dataset.t);
+    if (line) small.textContent = line.slice(small.dataset.t.length + 2);
+  }
+}
+
+// The sliders follow the machine, unless a finger is on one of them.
+export function drawSliders() {
+  if (!handsOff()) return;
+  for (const key in MACHINE_SLIDERS) {
+    $('s_' + key).value = machine.set[key];
+    $('s_' + key).refresh();
+  }
+  machine.tray.forEach((value, n) => {
+    $('r_' + n).value = value;
+    $('r_' + n).refresh();
+  });
+}

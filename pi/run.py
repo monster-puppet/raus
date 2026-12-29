@@ -1,38 +1,102 @@
 #!/usr/bin/env python3
-"""python3 run.py calibrate | sort | trays | virtual"""
-import sys, time, os
-from sorter import calibrate as C
+"""The sorter in a terminal, without the control page.
+
+python3 run.py trays        only the two trays: the first test, before the rest is built
+python3 run.py calibrate    calibrates the machine and the colour in one go
+python3 run.py sort         sorts, and stops when no bean has come for some seconds
+python3 run.py virtual 3    shows a calibration on virtual machine number 3 (also works on a PC)
+"""
+import os
+import sys
+import time
+
+from sorter import calibrate
 from sorter.core import load, save, Sorter
+
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'calibration.json')
-def ask(m): input('\n>>> ' + m + ', then press Enter ')
+GRAM = 0.13                            # what one roasted bean weighs, about
+
+
+def ask(question):
+    input('\n>>> ' + question + ', then press Enter ')
+
+
+def trays():
+    """The first test: only the two trays, no cameras and no air."""
+    from sorter.machine import Pico
+    pico = Pico()
+    print('Type: speed1 power1 speed2 power2   for example  50 0.3 50 0.6   (empty line stops)')
+    while True:
+        line = input('> ').strip()
+        if not line:
+            pico.tell('X')
+            return
+        pico.tell('V ' + line)
+
+
+def calibrate_all(machine, cal):
+    ask('Hold a sheet of white paper between the cameras')
+    machine.white()
+    ask('Take the paper out')
+    calibrate.everything(machine, cal, print, ask)
+    save(cal, FILE)
+    print('\nReady. Saved in', FILE)
+
+
+def sort(machine, cal):
+    if cal['colour'] is None:
+        print('Calibrate first: python3 run.py calibrate')
+        return
+    machine.pump_to(cal['pressure'], 20)
+    sorter = Sorter(machine, cal)
+    stats = sorter.stats
+    began = time.time()
+    shown = 0.0
+    done = False
+
+    def tick(now):
+        nonlocal shown, done
+        sorter.flow(now)
+        done = done or sorter.finished(now)
+        if time.time() - shown > 1:
+            shown = time.time()
+            print(f"\r{stats['good']} good, {stats['rejected']} quakers, {sorter.rate(now):.0f} beans/s, "
+                  f"{machine.pico.status[0]:.1f} bar   ", end='', flush=True)
+            if stats['miss'] > 5 and stats['miss'] > 0.3 * (stats['hit'] + stats['miss']):
+                print('\nMany puffs miss. Please run: python3 run.py calibrate')
+                stats['miss'] = stats['hit'] = 0
+
+    while not done:
+        calibrate.run(machine, sorter, 0.5, tick)
+    machine.pico.tell('X')                                 # trays, light and compressor off
+    beans = stats['good'] + stats['rejected']
+    seconds = time.time() - began
+    print(f"\n\nDONE. No beans for {cal['stop_after']:g} seconds.\n{beans} beans, about {beans * GRAM:.0f} g, "
+          f"in {seconds // 60:.0f} min {seconds % 60:.0f} s\n"
+          f"{stats['rejected']} quakers taken out ({100 * stats['rejected'] / max(1, beans):.1f} %)")
+
+
 def main(what):
     if what == 'virtual':
-        import test_twin; test_twin.one(int(sys.argv[2]) if len(sys.argv) > 2 else 1); return
+        from sorter.trial import trial
+        trial(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
+        return
+    if what == 'trays':
+        trays()
+        return
     cal = load(FILE)
-    if what == 'trays':                          # first test: only the two trays, no cameras, no air
-        from sorter.machine import Pico
-        p = Pico(); print('Type: speed1 power1 speed2 power2   for example  50 0.3 50 0.6   (empty line stops)')
-        while True:
-            l = input('> ').strip()
-            if not l: p.tell('X'); return
-            p.tell('V ' + l)
     from sorter.machine import Machine
-    m = Machine(cal)
+    machine = Machine(cal)
     try:
         if what == 'calibrate':
-            ask('Hold a sheet of white paper between the cameras'); m.white(); ask('Take the paper out')
-            C.everything(m, cal, print, ask); save(cal, FILE); print('\nReady. Saved in', FILE)
+            calibrate_all(machine, cal)
         elif what == 'sort':
-            if cal['colour'] is None: print('Calibrate first: python3 run.py calibrate'); return
-            m.pump_to(cal['pressure'], 20); s = Sorter(m, cal); shown = [0.]; begin = time.time(); done = [False]
-            def tick(now):
-                s.flow(now); done[0] = done[0] or s.finished(now)
-                if time.time() - shown[0] > 1:
-                    shown[0] = time.time(); q = s.stat; print(f"\r{q['good']} good, {q['rejected']} quakers, {s.rate(now):.0f} beans/s, {m.pico.status[0]:.1f} bar   ", end='', flush=True)
-                    if q['miss'] > 5 and q['miss'] > .3 * (q['hit'] + q['miss']): print('\nMany puffs miss. Please run: python3 run.py calibrate'); q['miss'] = q['hit'] = 0
-            while not done[0]: C.run(m, s, .5, tick)
-            m.pico.tell('X'); q = s.stat; n = q['good'] + q['rejected']; sec = time.time() - begin       # trays, light and compressor off
-            print(f"\n\nDONE. No beans for 10 seconds.\n{n} beans, about {n * .13:.0f} g, in {sec // 60:.0f} min {sec % 60:.0f} s\n{q['rejected']} quakers taken out ({100 * q['rejected'] / max(1, n):.1f} %)")
-    except C.Problem as e: print('\nSTOPPED:', e)
-    finally: m.stop()
-if __name__ == '__main__': main(sys.argv[1] if len(sys.argv) > 1 else 'virtual')
+            sort(machine, cal)
+    except calibrate.Problem as problem:
+        print('\nSTOPPED:', problem)
+    finally:
+        machine.stop()
+
+
+if __name__ == '__main__':
+    main(sys.argv[1] if len(sys.argv) > 1 else 'virtual')

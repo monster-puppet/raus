@@ -1,5 +1,10 @@
-"""Everything the API has to remember, in one small database that survives a power cut."""
-import sqlite3, json, os, time
+"""Everything the connection program has to remember, in one small database that survives a power cut."""
+import contextlib
+import json
+import os
+import sqlite3
+import time
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY, kind TEXT, name TEXT, address TEXT, socket TEXT, account TEXT, rights TEXT, key_hash TEXT, created REAL, seen REAL, acked INTEGER DEFAULT 0);
@@ -10,17 +15,66 @@ CREATE TABLE IF NOT EXISTS commands (client TEXT, id TEXT, hash TEXT, status INT
 CREATE TABLE IF NOT EXISTS log (n INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, who TEXT, what TEXT, ok INTEGER);
 CREATE INDEX IF NOT EXISTS batches_at ON batches(created);
 """
+
+DAY = 86400
+
+
 class Store:
-    def __init__(s, folder):
-        os.makedirs(folder, exist_ok=True); s.path = os.path.join(folder, 'api.db'); s.db = sqlite3.connect(s.path, isolation_level=None); s.db.row_factory = sqlite3.Row
-        s.db.execute('PRAGMA journal_mode=WAL'); s.db.execute('PRAGMA synchronous=FULL'); s.db.executescript(SCHEMA)
-        if os.name != 'nt': os.chmod(s.path, 0o600)
-    def all(s, q, *a): return [dict(r) for r in s.db.execute(q, a)]
-    def one(s, q, *a): r = s.db.execute(q, a).fetchone(); return dict(r) if r else None
-    def run(s, q, *a): return s.db.execute(q, a)
-    def put(s, table, **k): s.db.execute(f"INSERT INTO {table} ({','.join(k)}) VALUES ({','.join('?' * len(k))})", tuple(k.values()))
-    def get(s, k, d=None): r = s.one('SELECT v FROM kv WHERE k=?', k); return json.loads(r['v']) if r else d
-    def set(s, k, v): s.db.execute('INSERT INTO kv VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', (k, json.dumps(v)))
-    def note(s, who, what, ok=True): s.put('log', at=time.time(), who=str(who)[:80], what=str(what)[:300], ok=int(ok))
-    def tidy(s):
-        n = time.time(); s.run('DELETE FROM commands WHERE at<?', n - 7 * 86400); s.run('DELETE FROM events WHERE at<? OR seq <= (SELECT max(seq) FROM events) - 50000', n - 90 * 86400); s.run('DELETE FROM log WHERE n <= (SELECT max(n) FROM log) - 20000')
+    """The file api.db in the data folder. Every change is on the disk before the next line runs."""
+
+    def __init__(self, folder):
+        os.makedirs(folder, exist_ok=True)
+        self.path = os.path.join(folder, 'api.db')
+        self.db = sqlite3.connect(self.path, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute('PRAGMA journal_mode=WAL')
+        self.db.execute('PRAGMA synchronous=FULL')
+        self.db.executescript(SCHEMA)
+        if os.name != 'nt':
+            os.chmod(self.path, 0o600)                     # only the owner of the Pi may read it
+
+    # ---- rows
+    def all(self, query, *values):
+        return [dict(row) for row in self.db.execute(query, values)]
+
+    def one(self, query, *values):
+        row = self.db.execute(query, values).fetchone()
+        return dict(row) if row else None
+
+    def run(self, query, *values):
+        return self.db.execute(query, values)
+
+    def put(self, table, **columns):
+        """A new row."""
+        names, marks = ','.join(columns), ','.join('?' * len(columns))
+        self.db.execute(f'INSERT INTO {table} ({names}) VALUES ({marks})', tuple(columns.values()))
+
+    @contextlib.contextmanager
+    def together(self):
+        """Several changes that must happen all, or not at all."""
+        self.db.execute('BEGIN')
+        try:
+            yield
+            self.db.execute('COMMIT')
+        except BaseException:
+            self.db.execute('ROLLBACK')
+            raise
+
+    # ---- single things to remember, by name
+    def get(self, key, default=None):
+        row = self.one('SELECT v FROM kv WHERE k=?', key)
+        return json.loads(row['v']) if row else default
+
+    def set(self, key, value):
+        self.db.execute('INSERT INTO kv VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', (key, json.dumps(value)))
+
+    # ---- the log that the owner can read on the machine
+    def note(self, who, what, ok=True):
+        self.put('log', at=time.time(), who=str(who)[:80], what=str(what)[:300], ok=int(ok))
+
+    def tidy(self):
+        """Forgets what is too old to matter."""
+        now = time.time()
+        self.run('DELETE FROM commands WHERE at<?', now - 7 * DAY)
+        self.run('DELETE FROM events WHERE at<? OR seq <= (SELECT max(seq) FROM events) - 50000', now - 90 * DAY)
+        self.run('DELETE FROM log WHERE n <= (SELECT max(n) FROM log) - 20000')

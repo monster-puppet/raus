@@ -1,89 +1,205 @@
 """Looks for new software on GitHub and installs it, only if it carries the right signature and only when the owner says so."""
-import asyncio, base64, hashlib, importlib.util, json, os, random, sys, time, aiohttp
+import asyncio
+import base64
+import hashlib
+import importlib.util
+import json
+import os
+import random
+import sys
+import time
+
+import aiohttp
 from cryptography.hazmat.primitives.asymmetric import ed25519
-from .rules import No, text
-KEY = 'SQUh96f4JXfTqARLcpVtBQX+5gLqG+wBf89BaVAcK80='                                            # the public half. The secret half is kept at GitHub and signs every release
-HOME = 'https://github.com/monster-puppet/raus/releases/latest/download/'; TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); MOST = 50_000_000
+
+import where
+
+from .rules import No
+
+# The public half of the key. The secret half is kept at GitHub and signs every release.
+KEY = 'SQUh96f4JXfTqARLcpVtBQX+5gLqG+wBf89BaVAcK80='
+HOME = 'https://github.com/monster-puppet/raus/releases/latest/download/'
+TOP = os.path.dirname(where.HERE)                          # the folder of the whole software
+MOST = 50_000_000                                          # bytes: no release is bigger than this
+
+
 def launcher():
-    """the launcher's own functions: it knows where versions live"""
-    p = os.path.join(os.environ.get('RAUS_LAUNCH', TOP), 'launch.py'); q = importlib.util.spec_from_file_location('raus_launch', p); m = importlib.util.module_from_spec(q); a, sys.argv = sys.argv, sys.argv[:1] + (['virtual'] if 'virtual' in sys.argv else [])
-    try: q.loader.exec_module(m)
-    finally: sys.argv = a
-    return m
-def signed(data, sig, key=KEY):
-    try: ed25519.Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(base64.b64decode(sig), b'raus-update-v1\n' + data); return True
-    except Exception: return False
+    """The launcher's own functions: it knows where the versions live. Its file is never replaced by an update."""
+    path = os.path.join(os.environ.get('RAUS_LAUNCH', TOP), 'launch.py')
+    spec = importlib.util.spec_from_file_location('raus_launch', path)
+    module = importlib.util.module_from_spec(spec)
+    arguments = sys.argv
+    sys.argv = sys.argv[:1] + (['virtual'] if 'virtual' in sys.argv else [])      # all it should see of our arguments
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.argv = arguments
+    return module
+
+
+def signed(data, signature, key=KEY):
+    """Does this signature of the data come from the secret half of the key?"""
+    try:
+        ed25519.Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(base64.b64decode(signature), b'raus-update-v1\n' + data)
+        return True
+    except Exception:
+        return False
+
+
 class Update:
-    def __init__(s, api, test=False):
-        s.api, s.db = api, api.db; s.home = os.environ.get('RAUS_UPDATE_URL', HOME) if test else HOME; s.key = os.environ.get('RAUS_UPDATE_KEY', KEY) if test else KEY; s.test = test and s.home != HOME; s.lock = asyncio.Lock(); s.work = None; s.error = None; s.new = None
-        s.run = 'RAUS_LAUNCH' in os.environ; s.L = launcher() if s.run else None; s.version = s.L.version(TOP) if s.L else s._own(); s.found = s.db.get('update')
-        if s.found and not s.newer(s.found['version']): s.found = None
-    @staticmethod
-    def _own():
-        try:
-            with open(os.path.join(TOP, 'VERSION'), encoding='utf-8') as f: return f.read().strip()
-        except OSError: return '0.0.0'
-    def newer(s, v): L = s.L; return bool(L and L.OK.fullmatch(v) and L.order(v) > L.order(s.version))
-    def show(s):
-        d = s.L.load() if s.L else {}; f = s.found if s.found and s.newer(s.found['version']) else None
-        return dict(version=s.version, found=f and dict(version=f['version'], notes=f['notes'], date=f.get('date'), failed=f['version'] in (d.get('failed') or [])), checked=s.db.get('checked'), work=s.work, error=s.error, note=d.get('note'), trial=bool(d.get('trial')), able=s.run)
-    async def fetch(s, url, most):
-        t = aiohttp.ClientTimeout(total=300, sock_connect=15, sock_read=30)
-        async with aiohttp.ClientSession(timeout=t, headers={'User-Agent': 'RAUS/' + s.version}) as h:
-            async with h.get(url) as r:
-                if r.status == 404: raise No(404, 'none', 'There is no release yet.')
-                if r.status != 200 or (r.url.scheme != 'https' and not s.test): raise No(502, 'no_update', 'The update could not be fetched.')
-                out = bytearray()
-                async for b in r.content.iter_chunked(65536):
-                    out += b
-                    if len(out) > most: raise No(502, 'no_update', 'The update is too big.')
-                return bytes(out)
-    async def check(s):
-        if s.lock.locked(): raise No(409, 'busy', 'Already working on it.')
-        async with s.lock:
-            s.work = 'check'; s.error = None
-            try: await s._check()
-            except No as e: s.error = None if e.code == 'none' else e.text; s.db.set('checked', time.time() if e.code == 'none' else s.db.get('checked'))
-            except (aiohttp.ClientError, asyncio.TimeoutError, OSError): s.error = 'GitHub could not be reached.'
-            finally: s.work = None
-    async def _check(s):
-        raw = await s.fetch(s.home + 'update.json', 100_000); sig = await s.fetch(s.home + 'update.json.sig', 1000)
-        if not signed(raw, sig.strip(), s.key): raise No(502, 'bad_signature', 'The update is not signed by RAUS. It was refused.')
-        try: m = json.loads(raw); v = m['version']; f = dict(version=v, notes=str(m['notes'])[:4000], date=str(m.get('date'))[:30], sha256=m['sha256'], size=int(m['size']), file=m['file'], needs=[str(x) for x in m.get('needs', [])][:50])
-        except (ValueError, KeyError, TypeError): raise No(502, 'no_update', 'The update is damaged.')
-        if not s.L or not s.L.OK.fullmatch(v) or f['file'] != f'raus-{v}.zip' or not 0 < f['size'] <= MOST: raise No(502, 'no_update', 'The update is damaged.')
-        s.db.set('checked', time.time()); s.found = f if s.newer(v) else None; s.db.set('update', s.found)
-    async def install(s, version):
-        """fetches, checks and unpacks. Then the launcher changes over, watches the new version, and goes back if it does not work"""
-        f = s.found
-        if not s.run: raise No(409, 'no_launcher', 'Updates need the launcher: start the machine with launch.py.')
-        if not f or f['version'] != version or not s.newer(version): raise No(409, 'gone', 'This update is no longer there. Check again.')
-        if s.L.load().get('trial'): raise No(409, 'busy', 'The last update is still being tested. Try again in two minutes.')
-        async with s.api.lock: await s.api.look()          # what it is doing right now, not a moment ago
-        if s.api.busy(): raise No(409, 'busy', 'Wait until the machine has finished.')
-        if s.lock.locked(): raise No(409, 'busy', 'Already working on it.')
-        asyncio.create_task(s._install(f))
-    async def _install(s, f):
-        async with s.lock:
-            s.work = 'install'; s.error = None
+    """What the Software part of the page shows and does.
+
+    version: the software that runs now. found: a newer release, if one was seen.
+    work: 'check', 'install' or 'restart' while it is busy. error: why the last try did not work.
+    """
+
+    def __init__(self, api, test=False):
+        self.api = api
+        self.db = api.db
+        # Another place to look and another key can only be given to the pretend machine, for tests.
+        self.home = os.environ.get('RAUS_UPDATE_URL', HOME) if test else HOME
+        self.key = os.environ.get('RAUS_UPDATE_KEY', KEY) if test else KEY
+        self.test = test and self.home != HOME
+        self.lock = asyncio.Lock()
+        self.work = None
+        self.error = None
+        self.job = None
+        self.able = 'RAUS_LAUNCH' in os.environ            # started by the launcher: only then can it change versions
+        self.launcher = launcher() if self.able else None
+        self.version = self.launcher.version(TOP) if self.launcher else where.version()
+        self.found = self.db.get('update')
+        if self.found and not self.newer(self.found['version']):
+            self.found = None
+
+    def newer(self, version):
+        launcher = self.launcher
+        return bool(launcher and launcher.OK.fullmatch(version) and launcher.order(version) > launcher.order(self.version))
+
+    def show(self):
+        state = self.launcher.load() if self.launcher else {}          # what the launcher has written down
+        found = self.found if self.found and self.newer(self.found['version']) else None
+        if found:
+            found = dict(version=found['version'], notes=found['notes'], date=found.get('date'),
+                         failed=found['version'] in (state.get('failed') or []))
+        return dict(version=self.version, found=found, checked=self.db.get('checked'), work=self.work, error=self.error,
+                    note=state.get('note'), trial=bool(state.get('trial')), able=self.able)
+
+    async def fetch(self, url, most):
+        """Downloads a file of at most so many bytes."""
+        timeout = aiohttp.ClientTimeout(total=300, sock_connect=15, sock_read=30)
+        async with aiohttp.ClientSession(timeout=timeout, headers={'User-Agent': 'RAUS/' + self.version}) as http:
+            async with http.get(url) as answer:
+                if answer.status == 404:
+                    raise No(404, 'none', 'There is no release yet.')
+                if answer.status != 200 or (answer.url.scheme != 'https' and not self.test):
+                    raise No(502, 'no_update', 'The update could not be fetched.')
+                data = bytearray()
+                async for piece in answer.content.iter_chunked(65536):
+                    data += piece
+                    if len(data) > most:
+                        raise No(502, 'no_update', 'The update is too big.')
+                return bytes(data)
+
+    # ---- looking
+    async def check(self):
+        if self.lock.locked():
+            raise No(409, 'busy', 'Already working on it.')
+        async with self.lock:
+            self.work = 'check'
+            self.error = None
             try:
-                miss = [m for m in f['needs'] if not importlib.util.find_spec(m)]
-                if miss: raise No(409, 'missing', 'This update needs parts that are not on this Pi yet: ' + ', '.join(miss) + '. See START_HERE.txt.')
-                z = await s.fetch((s.home if s.test else s.home.replace('/latest/download/', f"/download/v{f['version']}/")) + f['file'], MOST)
-                if len(z) != f['size'] or hashlib.sha256(z).hexdigest() != f['sha256']: raise No(502, 'no_update', 'The update was damaged on the way. Try again.')
-                await asyncio.get_running_loop().run_in_executor(None, s.L.unpack, z, f['version'])
-                for _ in range(600):                       # somebody may have started a batch in the meantime
-                    if not s.api.busy(): break
-                    await asyncio.sleep(1)
-                else: raise No(409, 'busy', 'The machine was busy for too long. Try again later.')
-                s.db.note('Owner', f"Update to {f['version']}"); s.L.switch(f['version']); s.work = 'restart'; await asyncio.sleep(30)
-            except No as e: s.error = e.text
-            except (aiohttp.ClientError, asyncio.TimeoutError, OSError): s.error = 'The update could not be fetched.'
-            except Exception as e: s.error = 'The update could not be installed.'; print('update:', type(e).__name__, e, flush=True)
-            finally: s.work = None
-    async def hourly(s):
+                await self._check()
+            except No as no:
+                nothing_yet = no.code == 'none'
+                self.error = None if nothing_yet else no.text
+                self.db.set('checked', time.time() if nothing_yet else self.db.get('checked'))
+            except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+                self.error = 'GitHub could not be reached.'
+            finally:
+                self.work = None
+
+    async def _check(self):
+        raw = await self.fetch(self.home + 'update.json', 100_000)
+        signature = await self.fetch(self.home + 'update.json.sig', 1000)
+        if not signed(raw, signature.strip(), self.key):
+            raise No(502, 'bad_signature', 'The update is not signed by RAUS. It was refused.')
+        try:
+            said = json.loads(raw)
+            version = said['version']
+            found = dict(version=version, notes=str(said['notes'])[:4000], date=str(said.get('date'))[:30], sha256=said['sha256'],
+                         size=int(said['size']), file=said['file'], needs=[str(need) for need in said.get('needs', [])][:50])
+        except (ValueError, KeyError, TypeError):
+            raise No(502, 'no_update', 'The update is damaged.')
+        launcher = self.launcher
+        if not launcher or not launcher.OK.fullmatch(version) or found['file'] != f'raus-{version}.zip' or not 0 < found['size'] <= MOST:
+            raise No(502, 'no_update', 'The update is damaged.')
+        self.db.set('checked', time.time())
+        self.found = found if self.newer(version) else None
+        self.db.set('update', self.found)
+
+    async def hourly(self):
+        """Looks about once an hour, the first time a little while after the start."""
         await asyncio.sleep(random.uniform(20, 120))
         while True:
-            try: await s.check()
-            except No: pass
-            await asyncio.sleep(3600 * random.uniform(.9, 1.1))
+            try:
+                await self.check()
+            except No:
+                pass
+            await asyncio.sleep(3600 * random.uniform(0.9, 1.1))
+
+    # ---- installing
+    async def install(self, version):
+        """Fetches, checks and unpacks the version that was found.
+
+        Then the launcher changes over, watches the new version, and goes back if it does not work.
+        This only begins it: the page follows the rest through work and error.
+        """
+        found = self.found
+        if not self.able:
+            raise No(409, 'no_launcher', 'Updates need the launcher: start the machine with launch.py.')
+        if not found or found['version'] != version or not self.newer(version):
+            raise No(409, 'gone', 'This update is no longer there. Check again.')
+        if self.launcher.load().get('trial'):
+            raise No(409, 'busy', 'The last update is still being tested. Try again in two minutes.')
+        async with self.api.lock:
+            await self.api.look()                          # what it is doing right now, not a moment ago
+        if self.api.busy():
+            raise No(409, 'busy', 'Wait until the machine has finished.')
+        if self.lock.locked():
+            raise No(409, 'busy', 'Already working on it.')
+        self.job = asyncio.create_task(self._install(found))
+
+    async def _install(self, found):
+        async with self.lock:
+            self.work = 'install'
+            self.error = None
+            try:
+                missing = [need for need in found['needs'] if not importlib.util.find_spec(need)]
+                if missing:
+                    parts = ', '.join(missing)
+                    raise No(409, 'missing', f'This update needs parts that are not on this Pi yet: {parts}. See START_HERE.txt.')
+                # in a test everything lies in one folder; at GitHub every version has its own
+                place = self.home if self.test else self.home.replace('/latest/download/', f"/download/v{found['version']}/")
+                package = await self.fetch(place + found['file'], MOST)
+                if len(package) != found['size'] or hashlib.sha256(package).hexdigest() != found['sha256']:
+                    raise No(502, 'no_update', 'The update was damaged on the way. Try again.')
+                await asyncio.get_running_loop().run_in_executor(None, self.launcher.unpack, package, found['version'])
+                for _ in range(600):                       # somebody may have started a batch in the meantime
+                    if not self.api.busy():
+                        break
+                    await asyncio.sleep(1)
+                else:
+                    raise No(409, 'busy', 'The machine was busy for too long. Try again later.')
+                self.db.note('Owner', f"Update to {found['version']}")
+                self.launcher.switch(found['version'])
+                self.work = 'restart'
+                await asyncio.sleep(30)                    # the launcher stops this program before that
+            except No as no:
+                self.error = no.text
+            except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+                self.error = 'The update could not be fetched.'
+            except Exception as error:
+                self.error = 'The update could not be installed.'
+                print('update:', type(error).__name__, error, flush=True)
+            finally:
+                self.work = None

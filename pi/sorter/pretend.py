@@ -1,49 +1,125 @@
-"""The pretend machine of twin.py, in real time and with pictures: lets the control page run on any PC."""
-import time, threading, types, collections, numpy as np
-from .pictures import cut, find, newest
-from .twin import Twin, W, H
-class Stopped(Exception): pass
-ROAST = dict(light=((46., 12., 22.), (62., 10., 32.)), medium=((38., 11., 17.), (57., 10., 30.)), dark=((27., 7., 9.), (47., 10., 24.)))      # guesses, only for trying things out
+"""The virtual machine of twin.py in real time and with pictures: lets the control page run on any PC."""
+import collections
+import time
+import types
+
+import numpy as np
+
+from . import questions
+from .core import Stopped
+from .geometry import WIDTH, HEIGHT
+from .pictures import cut, find
+from .twin import Twin
+
+# L, a, b of good beans and of quakers for three roasts. Guesses, only for trying things out.
+ROAST = dict(light=((46.0, 12.0, 22.0), (62.0, 10.0, 32.0)),
+             medium=((38.0, 11.0, 17.0), (57.0, 10.0, 30.0)),
+             dark=((27.0, 7.0, 9.0), (47.0, 10.0, 24.0)))
+
+
 class Pretend(Twin):
-    roast = 'medium'
-    def __init__(s, cal, seed=4):
-        super().__init__(seed, beans=900); s.cal = cal; s.col = {i: (np.array(ROAST[s.roast][i]), s.col[i][1]) for i in (0, 1)}; s.last = {}; s.ring = {n: collections.deque(maxlen=24) for n in 'AB'}; s.on = True; s.pico = types.SimpleNamespace(status=[0., 0, 0, 0], tell=lambda l: None); s.fast = False; s.w0 = None
-    def _check(s):
-        if not s.on: raise Stopped()
-    paper = False
-    def white(s): return [200.] * 3
-    def asked(s, m):
-        s.paper = 'Push' in m; s.last = {'A': [], 'B': []}
-        s.fast = True
-        if '300 beans' in m: s.kind = None; s.empty = False; s.left = 320; s.fast = False
-        elif 'GOOD' in m: s.kind = 0; s.empty = False; s.left = 1e9
-        elif 'QUAKERS' in m: s.kind = 1; s.empty = False; s.left = 1e9
-        elif 'Empty' in m: s.empty = True; s.beans = []
-        else: s.kind = None; s.empty = False; s.left = 1e9
-    def pump_to(s, bar, wait):
-        for p in np.linspace(0, bar, 15): s._check(); s.pico.status[0] = float(p); time.sleep(.02 if s.fast else .12)
+    roast = 'medium'                   # the control page of the pretend machine can change what is in the hopper
+
+    def __init__(self, cal, seed=4):
+        super().__init__(seed, beans=900)
+        self.cal = cal
+        self.colours = {kind: (np.array(ROAST[self.roast][kind]), self.colours[kind][1]) for kind in (0, 1)}
+        self.last = {}
+        self.ring = {cam: collections.deque(maxlen=24) for cam in 'AB'}
+        self.pico = types.SimpleNamespace(status=[0.0, 0, 0, 0], tell=lambda line: None, error=None)
+        self.paper = False             # the strip of white paper is in front of camera B
+        self._running = True
+        self._fast = False             # no need to wait for the clock when the owner is not watching beans
+
+    def _check(self):
+        if not self._running:
+            raise Stopped()
+
+    def asked(self, question):
+        """The owner was asked to do something. Here it happens by itself."""
+        self.paper = question in (questions.PAPER_IN, questions.PAPER_NOT_SEEN)
+        self.last = {'A': [], 'B': []}
+        self._fast = True
+        if question == questions.POUR_BEANS:
+            self.kind, self.empty, self.beans_left, self._fast = None, False, 320, False
+        elif question == questions.GOOD_BEANS:
+            self.kind, self.empty, self.beans_left = 0, False, 1e9
+        elif question == questions.QUAKERS:
+            self.kind, self.empty, self.beans_left = 1, False, 1e9
+        elif question == questions.RUN_EMPTY:
+            self.empty, self.beans = True, []
+        else:
+            self.kind, self.empty, self.beans_left = None, False, 1e9
+
+    def white(self):
+        return [200.0] * 3
+
+    def pump_to(self, bar, wait):
+        for pressure in np.linspace(0, bar, 15):
+            self._check()
+            self.pico.status[0] = float(pressure)
+            time.sleep(0.02 if self._fast else 0.12)
         return super().pump_to(bar, wait)
-    def trays(s, *a): s._check(); super().trays(*a)
-    def fire(s, *a): s._check(); return super().fire(*a)
-    def shot(s, cam):
-        D = super().shot(cam); s.last[cam] = D; s.ring[cam].append((s.t, None, D)); return D
-    def snap(s, k):
-        r = [(c, find(s.ring[c], t, lab), lab) for c, t, lab in newest(k)]; return [(c, (lambda d=q[1]: cut(s.draw([d])[0], d[0] / 2, d[1] / 2)), lab) for c, q, lab in r if q]
-    def frames(s, seconds):
-        a, t0 = time.time(), s.t
-        for f in super().frames(seconds):
-            s._check(); s.pico.status[0] = s.p + float(np.sin(s.t * 3)) * .06
-            if not s.fast:
-                d = (s.t - t0) - (time.time() - a)
-                if d > .004: time.sleep(d)
-            yield f
-    def halt(s): s.on = False; s.tr = (50, 0, 50, 0); s.pico.status[0] = 0.
-    def stop(s): s.halt()
-    def draw(s, D):                                       # a camera picture for the page
+
+    def trays(self, *settings):
+        self._check()
+        super().trays(*settings)
+
+    def fire(self, *puff):
+        self._check()
+        return super().fire(*puff)
+
+    def shot(self, cam):
+        beans = super().shot(cam)
+        self.last[cam] = beans
+        self.ring[cam].append((self.clock, None, beans))
+        return beans
+
+    def look(self, cam):
+        """The newest picture of one camera and the beans in it. It is only drawn now, when somebody wants to see it."""
+        beans = self.last.get(cam)
+        return None if beans is None else self.draw(beans)
+
+    def snap(self, track):
+        """Photos of one bean, like the real machine gives them. They are only drawn when somebody needs them."""
+        photos = []
+        for cam, t, lab in track.newest_looks():
+            found = find(self.ring[cam], t, lab)
+            if found:
+                bean = found[1]
+                photos.append((cam, lambda bean=bean: cut(self.draw([bean])[0], bean[0] / 2, bean[1] / 2), lab))
+        return photos
+
+    def frames(self, seconds):
+        started, clock_then = time.time(), self.clock
+        for frame in super().frames(seconds):
+            self._check()
+            self.pico.status[0] = self.pressure + float(np.sin(self.clock * 3)) * 0.06
+            if not self._fast:
+                ahead = (self.clock - clock_then) - (time.time() - started)
+                if ahead > 0.004:
+                    time.sleep(ahead)
+            yield frame
+
+    def halt(self):
+        self._running = False
+        self.tray_command = (50, 0, 50, 0)
+        self.pico.status[0] = 0.0
+
+    def stop(self):
+        self.halt()
+
+    def draw(self, beans):
+        """A camera picture for the control page: (the picture, the beans in it)."""
         import cv2
-        a = np.full((H // 2, W // 2, 3), 14, np.uint8); a[:26] = a[-26:] = (225, 225, 215); r = np.random.default_rng(1)
-        for x, y, lab, z in D:
-            c = cv2.cvtColor(np.array([[[lab[0] * 2.55, lab[1] + 128, lab[2] + 128]]]).clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)[0, 0].tolist(); q = 17; o = (int(x / 2), int(y / 2))
-            cv2.ellipse(a, o, (int(q * 1.25), int(q * .9)), x * 7 % 180, 0, 360, c, -1, cv2.LINE_AA); cv2.ellipse(a, o, (int(q * 1.1), 1), x * 7 % 180, 0, 360, [int(v * .6) for v in c], 1, cv2.LINE_AA)
-        if s.paper: a[26:-26, 90:-90] = (232, 230, 224)
-        return a, [(x, y, l, 1100.) for x, y, l, z in D]
+        picture = np.full((HEIGHT // 2, WIDTH // 2, 3), 14, np.uint8)
+        picture[:26] = picture[-26:] = (225, 225, 215)
+        for x, y, lab, _ in beans:
+            pixel = np.array([[[lab[0] * 2.55, lab[1] + 128, lab[2] + 128]]]).clip(0, 255).astype(np.uint8)
+            colour = cv2.cvtColor(pixel, cv2.COLOR_LAB2RGB)[0, 0].tolist()
+            middle, turned = (int(x / 2), int(y / 2)), x * 7 % 180
+            cv2.ellipse(picture, middle, (21, 15), turned, 0, 360, colour, -1, cv2.LINE_AA)
+            cv2.ellipse(picture, middle, (18, 1), turned, 0, 360, [int(v * 0.6) for v in colour], 1, cv2.LINE_AA)
+        if self.paper:
+            picture[26:-26, 90:-90] = (232, 230, 224)
+        return picture, [(x, y, lab, 1100.0) for x, y, lab, _ in beans]

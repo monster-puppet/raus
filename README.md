@@ -28,8 +28,15 @@ curl -fsSL https://github.com/monster-puppet/raus/releases/latest/download/insta
 | | |
 |---|---|
 | `launch.py` | starts everything, installs updates, goes back if a new version does not work |
-| `pi/` | Raspberry Pi 5: cameras, sorting, calibration, control page, connections |
+| `pi/` | Raspberry Pi 5: everything below |
+| `pi/sorter/` | cameras, finding beans, deciding, calibration, and the pretend machine |
+| `pi/control/` | the control program: jobs, results, and the server of the control page |
+| `pi/page/` | the control page itself, and the pages for setting up Wi-Fi with a phone |
+| `pi/raus/` | connections: phones, apps, services on the internet, updates |
+| `pi/system/` | Wi-Fi, switching off, the screen |
 | `pico/` | Raspberry Pi Pico: valves, trays, air pressure, safety limits |
+| `tests/` | the tests. `python tests/run.py` runs them all |
+| `tools/` | making the package, and sending this folder straight to a machine |
 | `example_service/` | a small service that a machine can connect to |
 
 ## Releases
@@ -40,4 +47,4 @@ To try the code of this folder on a machine directly: `python tools/push.py pi@r
 
 ## Rights
 
-No licence has been chosen yet, so all rights are reserved. The font Inter in `pi/` is under the SIL Open Font License, see `pi/inter-LICENSE.txt`.
+No licence has been chosen yet, so all rights are reserved. The font Inter in `pi/page/` is under the SIL Open Font License, see `pi/page/inter-LICENSE.txt`.

@@ -1,88 +1,260 @@
-"""Decide per bean and fire the right valve at the right time."""
-import numpy as np, json, os
+"""Decides for every bean, and fires the right valve at the right time."""
+import copy
+import json
+import os
+import threading
+
+import numpy as np
+
 from .geometry import Camera, LANES, S_JET, G
+from .timing import Timing
 from .tracker import Tracker
 
-DEFAULT = dict(g=G, a_s=[0., 1.], a_z=[0., 1.], lanes=LANES.tolist(), latency=[.015] * 4, puff=.012, bias=[0.] * 4,
-               hz=[50., 50.], power=[.35, .6], target_rate=30., pressure=1.5, colour=None, exposure_us=200, gains=None, focus=10., strict=0., stop_after=10.)
+# What the calibration finds out about one machine. This is also what calibration.json holds.
+DEFAULT = dict(
+    g=G,                               # gravity as the cameras measure it
+    a_s=[0.0, 1.0], a_z=[0.0, 1.0],    # camera A is lined up with camera B: shift and scale, along and across
+    lanes=LANES.tolist(),              # where the four streams of beans really fall
+    latency=[0.015] * 4,               # seconds from the command until air comes out, for each valve
+    puff=0.012,                        # length of a puff, seconds
+    bias=[0.0] * 4,                    # what a bean seems to do behind the jets without being hit
+    hz=[50.0, 50.0],                   # shakes per second of tray 1 and tray 2
+    power=[0.35, 0.6],                 # and how hard
+    target_rate=30.0,                  # beans per second
+    pressure=1.5,                      # bar
+    colour=None,                       # the line between good and pale: dict(w=, limit=, good=)
+    exposure_us=200, gains=None, focus=10.0,
+    strict=0.0,                        # moves the colour line: more than 0 blows out more
+    stop_after=10.0,                   # seconds without a bean until the batch counts as finished
+)
 
-def load(path): 
-    c = dict(DEFAULT)
-    if os.path.exists(path): c.update(json.load(open(path)))
-    return c
-def save(cal, path): json.dump(cal, open(path + '.new', 'w'), indent=1); os.replace(path + '.new', path)
+
+class Stopped(Exception):
+    """Somebody pressed stop. A machine raises this from whatever it was doing."""
+
+
+def load(path):
+    """The calibration of this machine. What the file does not say is taken from DEFAULT."""
+    cal = copy.deepcopy(DEFAULT)
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as f:
+            cal.update(json.load(f))
+    return cal
+
+
+def save(cal, path):
+    """Writes the file whole or not at all, so that a power cut cannot leave half a calibration."""
+    write_json(path, cal, indent=1)
+
+
+_writing = threading.Lock()            # two wishes of the page may want to save at the same moment
+
+
+def write_json(path, data, **how):
+    """First a new file next to the old one, safely on the disk, then it takes the old one's place."""
+    with _writing:
+        with open(path + '.new', 'w', encoding='utf-8') as f:
+            json.dump(data, f, **how)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(path + '.new', path)
+
 
 class Sorter:
-    MARGIN = .004                      # the command must reach the Pico this long before it is needed
-    def __init__(s, hw, cal, mode='sort'):
-        s.hw, s.cal, s.mode = hw, cal, mode; s.cam = {'A': Camera(1), 'B': Camera(-1)}; s.tk = Tracker(cal); s.test = None
-        s.stat = dict(good=0, rejected=0, too_late=0, hit=0, miss=0); s.times = []; s.seen = []; s.shots = []; s.I = None; s.on_done = None; s.on_reject = None; s.lead = 0.; s.t_start = hw.now()
-    def to_mm(s, cam, dets):
-        if not dets: return []
-        px = np.array([d[0] for d in dets]); py = np.array([d[1] for d in dets]); a, z = s.cam[cam].to_path(px, py)
-        if cam == 'A': a = s.cal['a_s'][0] + s.cal['a_s'][1] * a; z = s.cal['a_z'][0] + s.cal['a_z'][1] * z
-        return [(a[i], z[i], np.array(d[2], float), d[3]) for i, d in enumerate(dets)]
-    def is_quaker(s, k):
-        c = s.cal['colour']
-        if c is None: return False
-        v = [np.dot(c['w'], np.median([l for l, q in zip(k.lab, k.cam) if q == cam], 0)) - c['limit'] + s.cal.get('strict', 0.) for cam in 'AB' if cam in k.cam]
-        return max(v) > 0              # pale on one side is enough
-    def look(s, k):                    # the first beans are compared with the bean profile
-        if len(s.seen) < 150: s.seen.append(np.mean([np.median([l for l, q in zip(k.lab, k.cam) if q == c], 0) for c in 'AB' if c in k.cam], 0))
+    """Takes what the cameras see, picture by picture.
+
+    mode 'sort' blows out the pale beans. mode 'watch' only follows the beans: the calibration
+    uses it, and may set `test` to do something else with every bean.
+    """
+    MARGIN = 0.004                     # the command must reach the Pico this long before it is needed
+    DECIDE_BEFORE = 0.010              # seconds: when so little time is left, decide with what there is
+    BOTH_VALVES_WITHIN = 5             # mm: a bean so close to the middle between two lanes gets both valves
+    COMPARE_FIRST = 150                # so many beans at the start are kept, to compare them with the bean profile
+
+    def __init__(self, hardware, cal, mode='sort'):
+        self.hardware, self.cal, self.mode = hardware, cal, mode
+        self.cameras = {'A': Camera(1), 'B': Camera(-1)}
+        self.tracker = Tracker(cal)
+        self.stats = dict(good=0, rejected=0, too_late=0, hit=0, miss=0)
+        self.timing = Timing(hardware)                     # how tight the timing is: only noted, never used to decide
+        self.arrivals = []             # when the last beans reached the jets: shows how many come per second
+        self.first_colours = []        # see COMPARE_FIRST
+        self.shots = []                # (track, its shot) of every bean that was shot at and has left the picture
+        self.test = None               # calibration: test(track, fit) is called for every bean instead of sorting it
+        self.on_done = None            # called with every bean that has left the picture
+        self.on_reject = None          # called with every bean that was blown out
+        self.lead = 0.0                # decide this much earlier (the calibration shoots early on purpose)
+        self.started = hardware.now()
+        self._feed = None              # how hard tray 1 shakes at the moment
+
+    # ---- one picture
+    def frame(self, cam, t, beans):
+        """beans: what the Finder saw in the picture that camera `cam` took at time t."""
+        g = self.cal['g']
+        self.tracker.frame(cam, t, self._to_mm(cam, beans))
+        now = self.hardware.now()
+        self.timing.picture(now - t, bool(beans))
+        for track in self.tracker.tracks:
+            if track.decided or len(track.t) < 3:
+                continue
+            fit = track.fit(g)
+            if fit is None:
+                continue
+            arrival = fit.arrival(g)
+            if arrival is None:
+                continue
+            time_left = arrival - max(self.cal['latency']) - self.cal['puff'] / 2 - self.MARGIN - self.lead - now
+            if self.mode == 'watch' and not self.test:
+                continue
+            seen_enough = 'A' in track.cam and 'B' in track.cam and len(track.t) >= 5
+            if seen_enough or time_left < self.DECIDE_BEFORE:
+                track.decided = True
+                self.arrivals.append(arrival)
+                self.timing.decision(time_left, seen_enough)
+                self._decide(track, fit)
+
+        for track in self.tracker.finished:
+            if self.on_done:
+                self.on_done(track)
+            if track.shot:
+                self._check(track)
+        self.tracker.finished = []
+
+    def _to_mm(self, cam, beans):
+        """From pixels to mm on the fall path. Camera A is brought in line with camera B."""
+        if not beans:
+            return []
+        x = np.array([bean[0] for bean in beans])
+        y = np.array([bean[1] for bean in beans])
+        s, z = self.cameras[cam].to_path(x, y)
+        if cam == 'A':
+            s = self.cal['a_s'][0] + self.cal['a_s'][1] * s
+            z = self.cal['a_z'][0] + self.cal['a_z'][1] * z
+        return [(s[i], z[i], np.array(bean[2], float), bean[3]) for i, bean in enumerate(beans)]
+
+    def _decide(self, track, fit):
+        if self.test:
+            self.test(track, fit)
+        elif self._remember(track) and self.is_quaker(track):
+            if self.fire(track, fit):                      # first the puff, then the picture
+                self.stats['rejected'] += 1
+                if self.on_reject:
+                    self.on_reject(track)
+        else:
+            self.stats['good'] += 1
+
+    def _remember(self, track):
+        """The first beans are kept, to be compared with the bean profile."""
+        if len(self.first_colours) < self.COMPARE_FIRST:
+            self.first_colours.append(np.mean([track.colour(cam) for cam in 'AB' if cam in track.cam], 0))
         return True
-    def valves_for(s, z, f):
-        """a bean between two lanes gets both valves"""
-        d = np.abs(np.array(s.cal['lanes']) - z); o = np.argsort(d); return [int(o[0])] + ([int(o[1])] if d[o[1]] - d[o[0]] < 5 else [])
-    def fire(s, k, f, extra=0., puff=None):
-        ta = k.arrival(f, s.cal['g'])
-        if ta is None: return False
-        z = k.at(f, ta, s.cal['g'])[1]; puff = puff or s.cal['puff']; ok = True
-        for v in s.valves_for(z, f) if extra == 0. and s.mode == 'sort' else s.valves_for(z, f)[:1]:
-            on = ta - s.cal['latency'][v] - puff / 2 + extra; ok = s.hw.fire(v, on, puff) and ok
-            k.shot = dict(v=v, on=on, puff=puff, ta=ta, extra=extra)
-        if ok: k.fired = f
-        else: s.stat['too_late'] += 1
-        return ok
-    def frame(s, cam, t, dets):
-        g = s.cal['g']; s.tk.frame(cam, t, s.to_mm(cam, dets)); now = s.hw.now()
-        for k in s.tk.tr:
-            if k.decided or len(k.t) < 3: continue
-            f = k.fit(g)
-            if f is None: continue
-            ta = k.arrival(f, g)
-            if ta is None: continue
-            left = ta - max(s.cal['latency']) - s.cal['puff'] / 2 - s.MARGIN - s.lead - now
-            if s.mode == 'watch' and not s.test: continue
-            if ('A' in k.cam and 'B' in k.cam and len(k.t) >= 5) or left < .010:
-                k.decided = True; s.times.append(ta)
-                if s.test: s.test(s, k, f)
-                elif s.look(k) and s.is_quaker(k):
-                    if s.fire(k, f):                                      # first the puff, then the picture
-                        s.stat['rejected'] += 1
-                        if s.on_reject: s.on_reject(k)
-                else: s.stat['good'] += 1
-        for k in s.tk.done:
-            if s.on_done: s.on_done(k)
-            if k.shot: s.check(k)
-        s.tk.done = []
-    def deflection(s, k):
-        """after the jet a hit bean comes towards camera B and seems to run ahead of its path"""
-        g = s.cal['g']; f = k.fit(g, S_JET - 9); 
-        if f is None: return []
-        return [(t, a - k.at(f, t, g)[0], a) for t, a, c in zip(k.t, k.s, k.cam) if c == 'B' and a > S_JET + 6]
-    def where(s, k, q):
-        f = k.fit(s.cal['g'], S_JET - 9); v = np.sqrt(max(0., f[2] ** 2 - 2 * s.cal['g'] * f[1])) / 1633. - 1; a = (q[2] - S_JET) / 20.; r = 0.
-        A = [i for i, c in enumerate(k.cam) if c == 'A' and k.s[i] < S_JET - 9]; B = [i for i, c in enumerate(k.cam) if c == 'B' and k.s[i] < S_JET - 9]
-        if A and B: r = np.mean([k.s[i] - k.at(f, k.t[i], s.cal['g'])[0] for i in B]) - np.mean([k.s[i] - k.at(f, k.t[i], s.cal['g'])[0] for i in A])   # bean flies beside the normal path
-        return 1., a, v * 10, r
-    def push_seen(s, k, q): return q[1] - float(np.dot(s.cal['bias'], s.where(k, q)))
-    def check(s, k):
-        d = s.deflection(k); k.shot['defl'] = d; s.shots.append((k, k.shot))
-        if d and s.mode == 'sort': s.stat['hit' if s.push_seen(k, d[-1]) > 1.2 else 'miss'] += 1
-    def rate(s, now, win=1.):
-        s.times = [t for t in s.times if t > now - 5] or s.times[-1:]; return sum(t > now - win for t in s.times) / win
-    def finished(s, now): return now - max(s.times[-1] if s.times else 0., s.t_start) > s.cal.get('stop_after', 10.)    # seconds without a single bean: the batch is done
-    def flow(s, now):
-        """tray 1 follows the number of beans the cameras count"""
-        r = s.rate(now); e = s.cal['target_rate'] - r; s.I = np.clip((s.cal['power'][0] if s.I is None else s.I) + e * .0012, .08, .9)
-        s.hw.trays(s.cal['hz'][0], float(np.clip(s.I + e * .004, .05, 1.)), s.cal['hz'][1], s.cal['power'][1]); return r
+
+    def is_quaker(self, track):
+        colour = self.cal['colour']
+        if colour is None:
+            return False
+        paleness = [np.dot(colour['w'], track.colour(cam)) - colour['limit'] + self.cal.get('strict', 0.0)
+                    for cam in 'AB' if cam in track.cam]
+        return max(paleness) > 0                           # pale on one side is enough
+
+    # ---- the puff
+    def valves_for(self, z):
+        """The valve of the nearest lane. A bean between two lanes gets both valves."""
+        distance = np.abs(np.array(self.cal['lanes']) - z)
+        nearest = np.argsort(distance)
+        both = distance[nearest[1]] - distance[nearest[0]] < self.BOTH_VALVES_WITHIN
+        return [int(nearest[0])] + ([int(nearest[1])] if both else [])
+
+    def fire(self, track, fit, extra=0.0, puff=None):
+        """Blows at a bean. extra moves the puff in time and uses one valve only: that is for the calibration.
+        False if it is too late for the puff."""
+        g = self.cal['g']
+        arrival = fit.arrival(g)
+        if arrival is None:
+            return False
+        z = fit.at(arrival, g)[1]
+        puff = puff or self.cal['puff']
+        valves = self.valves_for(z)
+        if not (extra == 0.0 and self.mode == 'sort'):
+            valves = valves[:1]
+        in_time = True
+        for valve in valves:
+            on = arrival - self.cal['latency'][valve] - puff / 2 + extra
+            in_time = self.hardware.fire(valve, on, puff) and in_time
+            track.shot = dict(v=valve, on=on, puff=puff, ta=arrival, extra=extra)
+        if in_time:
+            track.fired = fit
+        else:
+            self.stats['too_late'] += 1
+        return in_time
+
+    # ---- did the puff hit?
+    def deflection(self, track):
+        """After the jet a hit bean comes towards camera B and seems to run ahead of its path.
+        For every look of camera B behind the jets: (time, how far ahead, s)."""
+        g = self.cal['g']
+        fit = track.fit(g, S_JET - 9)
+        if fit is None:
+            return []
+        return [(t, s - fit.at(t, g)[0], s) for t, s, cam in zip(track.t, track.s, track.cam)
+                if cam == 'B' and s > S_JET + 6]
+
+    def where(self, track, look):
+        """What makes a bean seem to run ahead although nothing hit it: how far behind the jets the look was,
+        how fast the bean is, and how far it flies beside the normal path."""
+        g = self.cal['g']
+        fit = track.fit(g, S_JET - 9)
+        speed = np.sqrt(max(0.0, fit.v ** 2 - 2 * g * fit.s0)) / 1633.0 - 1
+        behind = (look[2] - S_JET) / 20.0
+        beside = 0.0
+        before_jets = [i for i, s in enumerate(track.s) if s < S_JET - 9]
+        a = [i for i in before_jets if track.cam[i] == 'A']
+        b = [i for i in before_jets if track.cam[i] == 'B']
+        if a and b:
+            off_path = lambda i: track.s[i] - fit.at(track.t[i], g)[0]
+            beside = np.mean([off_path(i) for i in b]) - np.mean([off_path(i) for i in a])
+        return 1.0, behind, speed * 10, beside
+
+    def push_seen(self, track, look):
+        """How far the puff has moved the bean at this look, in mm."""
+        return look[1] - float(np.dot(self.cal['bias'], self.where(track, look)))
+
+    def _check(self, track):
+        looks = self.deflection(track)
+        track.shot['defl'] = looks
+        self.shots.append((track, track.shot))
+        if looks and self.mode == 'sort':
+            self.stats['hit' if self.push_seen(track, looks[-1]) > 1.2 else 'miss'] += 1
+
+    def timing_report(self):
+        """How tight the timing of this run was, see Timing.report. None if no bean was decided."""
+        return self.timing.report(self.stats['too_late'])
+
+    # ---- the stream of beans
+    def rate(self, now, window=1.0):
+        """Beans per second at the jets. Also forgets the beans of more than five seconds ago."""
+        self.arrivals = [t for t in self.arrivals if t > now - 5] or self.arrivals[-1:]
+        return self.beans_per_second(now, window)
+
+    def beans_per_second(self, now, window):
+        """The same number without forgetting anything: the control page may ask this at any moment."""
+        return sum(t > now - window for t in list(self.arrivals)) / window
+
+    def note_bean(self, t):
+        """For jobs that only watch: a bean came past at time t, so the batch is not finished yet."""
+        self.arrivals.append(t)
+
+    def finished(self, now):
+        """No bean for some seconds: the batch is done."""
+        last_bean = self.arrivals[-1] if self.arrivals else 0.0
+        return now - max(last_bean, self.started) > self.cal.get('stop_after', 10.0)
+
+    def flow(self, now):
+        """Tray 1 follows the number of beans that the cameras count. Returns that number, per second."""
+        rate = self.rate(now)
+        error = self.cal['target_rate'] - rate
+        feed = self.cal['power'][0] if self._feed is None else self._feed
+        self._feed = np.clip(feed + error * 0.0012, 0.08, 0.9)
+        self.hardware.trays(self.cal['hz'][0], float(np.clip(self._feed + error * 0.004, 0.05, 1.0)),
+                            self.cal['hz'][1], self.cal['power'][1])
+        return rate

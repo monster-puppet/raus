@@ -3,6 +3,7 @@ SOFTWARE FOR RAUS, THE COFFEE BEAN SORTER
 launch.py         starts everything, installs updates, and goes back to the old version if a new one does not work
 pi/               runs on the Raspberry Pi 5: cameras, deciding, self-calibration, control page, connections
 pico/             runs on the Raspberry Pi Pico: puffs, trays, air pressure, safety limits
+tests/            the tests: python3 tests/run.py runs them all, on a PC or on the Pi
 install.sh        sets up a new Raspberry Pi and its Pico
 API.md            for programmers: how another program or website connects to the machine
 example_service/  a small example of such a program
@@ -44,6 +45,11 @@ THE CONTROL PAGE opens by itself on the touchscreen, full screen.
    A service on the internet: Connect > type its address. Type the code from the screen on the website of the service, then
    tick on the touchscreen what it may do. The machine calls the service, so nothing has to be opened in your router.
 
+   History: one row for every batch. Its last small line tells how tight the timing was: how old the pictures were when
+   the program decided with them, how much time was left then, how many beans had to be decided in a hurry (before both
+   cameras had seen them often enough), pictures that were skipped and puffs that came too late. The least time left
+   should stay above 0, and nothing should be skipped or too late.
+
    Started from a phone or a service: the touchscreen counts down 5 seconds first, with a Stop button.
    Queue: the next batch waits until somebody taps Next. Empty the boxes and fill the hopper first.
    Touchscreen (Waveshare 7 inch): HDMI adapter into the HDMI socket furthest from the power plug, USB cable into any USB socket.
@@ -84,11 +90,12 @@ WHAT IS TESTED
   All six wrong combinations of beans and profile were noticed. The colours are guesses: real beans may differ.
 - Finding beans: on artificial pictures.
 - The control page: on a pretend machine, and with the real program on stand-ins for the Pico and the cameras.
-- Connections (pi/test_api.py), updates (test_update.py) and the Pico (pico_test.py): with pretend partners, including lost
-  internet, power cuts, broken updates and wrong signatures.
-- Wi-Fi and switching off: with a pretend version of the tools of Raspberry Pi OS (pi/test_system.py).
+- Connections (tests/test_api.py), updates (tests/test_update.py) and the Pico (tests/test_pico.py): with pretend partners,
+  including lost internet, power cuts, broken updates and wrong signatures.
+- Wi-Fi and switching off: with a pretend version of the tools of Raspberry Pi OS (tests/test_system.py).
 - NOT yet tested: anything on a real Pi 5 or a real Pico, real cameras, real beans, real valves. Expect to change some values
-  there. First of all the camera speed: if "sort" cannot keep up, change FrameRate=120 to 90 in pi/sorter/machine.py.
+  there. First of all the camera speed: if "sort" cannot keep up (History shows it: pictures are skipped), change
+  FRAME_RATE = 120 to 90 in pi/sorter/machine.py.
 
 AIR
 - pressure sensor: HK1100C, 0-12 bar. Another sensor: change the formula in read_bar() in pico/app.py

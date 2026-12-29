@@ -1,123 +1,292 @@
-"""Self-calibration. Every step measures, stores the result and says in plain words what it found."""
+"""Self-calibration. Every step measures, stores the result and says in plain words what it found.
+
+All steps take the machine (the real one or a pretend one), the calibration `cal` that they
+fill in, and `say`, a function for one line of text to the owner.
+"""
 import numpy as np
+
+from . import questions
 from .core import Sorter
-from .geometry import S_JET, G
+from .geometry import S_JET
+from .tracker import Track
 
-class Problem(Exception): pass
 
-def run(src, sorter, seconds, tick=None):
-    t0 = src.now(); nxt = t0
-    for cam, t, d in src.frames(seconds):
-        sorter.frame(cam, t, d)
-        if tick and src.now() >= nxt: tick(src.now()); nxt += .1
+class Problem(Exception):
+    """Something the owner must put right. The text says what."""
 
-def air(src, cal, say):
-    p = src.pump_to(cal['pressure'], 20.)
-    if p < cal['pressure'] - .2: raise Problem(f'Only {p:.1f} bar after 20 s. Look for a leak, or check the compressor.')
-    loss = src.leak(3.); say(f'Air: {p:.1f} bar, loses {loss:.2f} bar in 3 s' + (' (too much: check the hoses)' if loss > .4 else ', good'))
-    for v in range(4):
-        tr = src.dip(v, 20000)                       # pressure every 0.5 ms, valve is told to open at 5 ms
-        if tr is None: continue
-        tr = np.array(tr, float); base = tr[:9].mean(); noise = max(tr[:9].std(), 1e-6); low = tr[10:80].min(); drop = base - low
-        if drop < 6 * noise: raise Problem(f'Valve {v + 1} does not open (no pressure drop). Check its wire and hose.')
-        i = 10 + int(np.argmax(tr[10:] < base - .25 * drop)); cal['latency'][v] = float(np.clip((i * .5 - 5) / 1000, .002, .04))
+
+TOO_FEW_BEANS = 'Too few beans seen by both cameras. Clean the lenses and check the light.'
+
+
+def run(machine, sorter, seconds, tick=None):
+    """Lets the machine run and hands every picture to the sorter. tick(now) is called ten times a second."""
+    next_tick = machine.now()
+    for cam, t, beans in machine.frames(seconds):
+        sorter.frame(cam, t, beans)
+        if tick and machine.now() >= next_tick:
+            tick(machine.now())
+            next_tick += 0.1
+
+
+def air(machine, cal, say):
+    """Is there enough air, does it stay, and does every valve open?"""
+    pressure = machine.pump_to(cal['pressure'], 20.0)
+    if pressure < cal['pressure'] - 0.2:
+        raise Problem(f'Only {pressure:.1f} bar after 20 s. Look for a leak, or check the compressor.')
+    loss = machine.leak(3.0)
+    say(f'Air: {pressure:.1f} bar, loses {loss:.2f} bar in 3 s' + (' (too much: check the hoses)' if loss > 0.4 else ', good'))
+    for valve in range(4):
+        trace = machine.dip(valve, 20000)              # pressure every 0.5 ms, valve is told to open at 5 ms
+        if trace is None:
+            continue
+        trace = np.array(trace, float)
+        before = trace[:9].mean()
+        noise = max(trace[:9].std(), 1e-6)
+        drop = before - trace[10:80].min()
+        if drop < 6 * noise:
+            raise Problem(f'Valve {valve + 1} does not open (no pressure drop). Check its wire and hose.')
+        opens_at = 10 + int(np.argmax(trace[10:] < before - 0.25 * drop))
+        cal['latency'][valve] = float(np.clip((opens_at * 0.5 - 5) / 1000, 0.002, 0.04))
     say('Valves: all four open. First guess of the delay: ' + ', '.join(f'{1000 * x:.0f}' for x in cal['latency']) + ' ms')
 
-def trays(src, cal, say):
-    """look for the speed where each tray moves the most beans with the same small pulse"""
-    s = Sorter(src, cal, 'watch'); cnt = lambda: s.tk.count
-    src.trays(50, .30, 50, .6); run(src, s, 4.)
-    if s.tk.count < 5:
-        src.trays(50, .7, 50, .8); run(src, s, 5.)
-        if s.tk.count < 5: raise Problem('No beans arrive. Is the hopper filled and the gate open?')
-    out = []
-    for k in (1, 0):                                 # tray 2 first: it must always be the faster one
-        res = []
+
+def trays(machine, cal, say):
+    """Looks for the speed at which each tray moves the most beans with the same small pulse."""
+    sorter = Sorter(machine, cal, 'watch')
+    count = lambda: sorter.tracker.count
+    machine.trays(50, 0.30, 50, 0.6)
+    run(machine, sorter, 4.0)
+    if count() < 5:
+        machine.trays(50, 0.7, 50, 0.8)
+        run(machine, sorter, 5.0)
+        if count() < 5:
+            raise Problem('No beans arrive. Is the hopper filled and the gate open?')
+    found = []
+    for tray in (1, 0):                                # tray 2 first: it must always be the faster one
+        measured = []
         for hz in range(42, 71, 3):
-            hzs = [50. if k else 50., cal['hz'][1]]; hzs[k] = hz; pw = [.30, .45] if k else [.22, .7]
-            src.trays(hzs[0], pw[0], hzs[1], pw[1]); run(src, s, .8); a = cnt(); run(src, s, 2.); res.append((hz, (cnt() - a) / 2.))
-        h, r = np.array(res).T; w = np.clip(r - r.max() * .5, 0, None); peak = float((h * w).sum() / w.sum()) if w.sum() > 0 else 50.
-        cal['hz'][k] = round(peak - 2., 1); out.append(f'tray {k + 1} shakes best at {peak:.0f} per second')
-    say('Trays: ' + ', '.join(out)); cal['power'] = [.3, .6]
+            speeds = [50.0, cal['hz'][1]]
+            speeds[tray] = hz
+            power = [0.30, 0.45] if tray else [0.22, 0.7]
+            machine.trays(speeds[0], power[0], speeds[1], power[1])
+            run(machine, sorter, 0.8)                  # let the stream settle, then count for two seconds
+            before = count()
+            run(machine, sorter, 2.0)
+            measured.append((hz, (count() - before) / 2.0))
+        hz, rate = np.array(measured).T
+        weight = np.clip(rate - rate.max() * 0.5, 0, None)
+        peak = float((hz * weight).sum() / weight.sum()) if weight.sum() > 0 else 50.0
+        cal['hz'][tray] = round(peak - 2.0, 1)
+        found.append(f'tray {tray + 1} shakes best at {peak:.0f} per second')
+    say('Trays: ' + ', '.join(found))
+    cal['power'] = [0.3, 0.6]
 
-def view(src, cal, say, seconds=14.):
-    """free fall is a perfect ruler: beans must speed up by gravity. This lines up both cameras and finds the lanes."""
+
+def view(machine, cal, say, seconds=14.0):
+    """Free fall is a perfect ruler: beans must speed up by gravity. This lines up both cameras and finds the lanes."""
+    residual = None
     for step in range(3):
-        s = Sorter(src, cal, 'watch'); done = []; s.on_done = done.append; run(src, s, seconds if step else 6., s.flow)
-        D = [k for k in done if k.cam.count('B') >= 4]
-        if len(D) < 25: raise Problem('Too few beans seen by both cameras. Clean the lenses and check the light.')
-        G = [];
-        for k in D:
-            m = np.array(k.cam) == 'B'; t = np.array(k.t)[m]; a = np.array(k.s)[m]; q = a < S_JET + 25
-            if q.sum() >= 4: c, e = np.polyfit(t[q] - t[q].mean(), a[q], 2, cov='unscaled'); G.append((2 * c[0], 1 / (4 * e[0, 0])))
-        g, w = np.array(G).T; med = np.median(g); ok = np.abs(g - med) < 4 * np.median(np.abs(g - med)) + 1; cal['g'] = float((g[ok] * w[ok]).sum() / w[ok].sum())
-        X, Y, ZX, ZY = [], [], [], []
-        for k in D:
-            m = np.array(k.cam) == 'B'; b = type(k)(0); [b.add('B', k.t[i], k.s[i], k.z[i], None, 0) for i in np.flatnonzero(m) if k.s[i] < S_JET - 5]; f = b.fit(cal['g'])
-            if f is None or len(b.t) < 3: continue
-            for i in np.flatnonzero(~m):
-                if abs(k.t[i] - f[0]) < .045: p = b.at(f, k.t[i], cal['g']); X.append(k.s[i]); Y.append(p[0]); ZX.append(k.z[i]); ZY.append(p[1])
-        if len(X) > 40:
-            for key, x, y in (('a_s', X, Y), ('a_z', ZX, ZY)):
-                x, y = np.array(x), np.array(y); m = np.ones(len(x), bool)
-                for _ in range(4): c = np.polyfit(x[m], y[m], 1); r = y - np.polyval(c, x); m = np.abs(r) < 3 * np.median(np.abs(r[m])) + .1
-                o = cal[key]; cal[key] = [float(c[1] + c[0] * o[0]), float(c[0] * o[1])]
-    z = np.array([np.median(k.z) for k in D]); c = np.array(cal['lanes'])
-    for _ in range(20): l = np.argmin(np.abs(z[:, None] - c), 1); c = np.array([np.median(z[l == i]) if (l == i).sum() > 3 else c[i] for i in range(4)])
-    cal['lanes'] = c.tolist(); say(f'Cameras: lined up to {np.median(np.abs(r)):.1f} mm, lanes at ' + ', '.join(f'{x:.0f}' for x in c) + ' mm')
+        sorter = Sorter(machine, cal, 'watch')
+        done = []
+        sorter.on_done = done.append
+        run(machine, sorter, seconds if step else 6.0, sorter.flow)
+        beans = [track for track in done if track.cam.count('B') >= 4]
+        if len(beans) < 25:
+            raise Problem(TOO_FEW_BEANS)
+        cal['g'] = _gravity(beans)
+        residual = _line_up_camera_a(beans, cal, residual)
+    if residual is None:
+        raise Problem(TOO_FEW_BEANS)
 
-def timing(src, cal, say, need=70):
-    """shoot at single beans, a bit too early and a bit too late on purpose, and watch what happens"""
-    s = Sorter(src, cal, 'watch'); n = [0] * 4; off = np.linspace(-.012, .012, 9); free = []; s.lead = .012
-    s.on_done = lambda k: free.append(k) if not k.shot else None
-    def test(so, k, f):
-        near = [q for q in so.tk.tr if q is not k and abs(q.last - k.last) < .02 and abs(q.s[-1] - k.s[-1]) < 45]
-        v = so.valves_for(f[3], f)[0]
-        if near or n[v] >= need: return
-        n[v] += so.fire(k, f, extra=float(off[so.stat['tried'] % 9]) + 1e-9, puff=.012); so.stat['tried'] += 4
-    s.test = test; s.stat['tried'] = 0
+    z = np.array([np.median(track.z) for track in beans])
+    lanes = np.array(cal['lanes'])
+    for _ in range(20):                                # every bean to its nearest lane, every lane to the middle of its beans
+        nearest = np.argmin(np.abs(z[:, None] - lanes), 1)
+        lanes = np.array([np.median(z[nearest == i]) if (nearest == i).sum() > 3 else lanes[i] for i in range(4)])
+    cal['lanes'] = lanes.tolist()
+    say(f'Cameras: lined up to {np.median(np.abs(residual)):.1f} mm, lanes at ' + ', '.join(f'{x:.0f}' for x in lanes) + ' mm')
+
+
+def _gravity(beans):
+    """Gravity as camera B sees it: the bend of every flight, the sharper measurements counting more."""
+    measured = []
+    for track in beans:
+        b = np.array(track.cam) == 'B'
+        t, s = np.array(track.t)[b], np.array(track.s)[b]
+        near = s < S_JET + 25
+        if near.sum() >= 4:
+            curve, error = np.polyfit(t[near] - t[near].mean(), s[near], 2, cov='unscaled')
+            measured.append((2 * curve[0], 1 / (4 * error[0, 0])))
+    if not measured:
+        raise Problem(TOO_FEW_BEANS)
+    g, weight = np.array(measured).T
+    middle = np.median(g)
+    sound = np.abs(g - middle) < 4 * np.median(np.abs(g - middle)) + 1
+    return float((g[sound] * weight[sound]).sum() / weight[sound].sum())
+
+
+def _line_up_camera_a(beans, cal, residual):
+    """Camera B alone gives the flight of each bean. Where camera A saw the same bean must lie on it.
+
+    Corrects cal['a_s'] and cal['a_z'] and returns how far the looks of camera A are still off, across.
+    With too few pairs nothing changes.
+    """
+    g = cal['g']
+    seen_s, flight_s, seen_z, flight_z = [], [], [], []
+    for track in beans:
+        b = np.array(track.cam) == 'B'
+        only_b = Track(0)
+        for i in np.flatnonzero(b):
+            if track.s[i] < S_JET - 5:
+                only_b.add('B', track.t[i], track.s[i], track.z[i], None, 0)
+        fit = only_b.fit(g)
+        if fit is None or len(only_b.t) < 3:
+            continue
+        for i in np.flatnonzero(~b):
+            if abs(track.t[i] - fit.t0) < 0.045:
+                s, z = fit.at(track.t[i], g)
+                seen_s.append(track.s[i])
+                flight_s.append(s)
+                seen_z.append(track.z[i])
+                flight_z.append(z)
+    if len(seen_s) <= 40:
+        return residual
+    for key, seen, flight in (('a_s', seen_s, flight_s), ('a_z', seen_z, flight_z)):
+        seen, flight = np.array(seen), np.array(flight)
+        sound = np.ones(len(seen), bool)
+        for _ in range(4):                             # a straight line, leaving out the looks that do not fit
+            line = np.polyfit(seen[sound], flight[sound], 1)
+            residual = flight - np.polyval(line, seen)
+            sound = np.abs(residual) < 3 * np.median(np.abs(residual[sound])) + 0.1
+        old = cal[key]
+        cal[key] = [float(line[1] + line[0] * old[0]), float(line[0] * old[1])]
+    return residual
+
+
+def timing(machine, cal, say, need=70):
+    """Shoots at single beans, a bit too early and a bit too late on purpose, and watches what happens."""
+    sorter = Sorter(machine, cal, 'watch')
+    sorter.lead = 0.012
+    shots = [0] * 4                                    # how many test shots each valve has had
+    offsets = np.linspace(-0.012, 0.012, 9)
+    tried = 0
+    not_shot = []                                      # beans that were left alone: they show the zero line
+    sorter.on_done = lambda track: not_shot.append(track) if not track.shot else None
+
+    def test(track, fit):
+        nonlocal tried
+        neighbours = [other for other in sorter.tracker.tracks
+                      if other is not track and abs(other.last_seen - track.last_seen) < 0.02
+                      and abs(other.s[-1] - track.s[-1]) < 45]
+        valve = sorter.valves_for(fit.z0)[0]
+        if neighbours or shots[valve] >= need:
+            return
+        shots[valve] += sorter.fire(track, fit, extra=float(offsets[tried % 9]) + 1e-9, puff=0.012)
+        tried += 4
+
+    sorter.test = test
     for _ in range(12):
-        run(src, s, 5., s.flow)
-        if min(n) >= need: break
-    g = cal['g']; L0 = np.array(cal['latency']); best = []
-    obs = [[(k, h) for k, h in s.shots if h['v'] == v and h.get('defl')] for v in range(4)]
-    tt = np.arange(-.03, .05, .0005); cal['bias'] = [0.] * 4; fr = [(q[1], *s.where(k, q)) for k in free for q in s.deflection(k)]
-    if len(fr) > 60:                                 # what beans do that were NOT hit: the zero line
-        fr = np.array(fr); m = np.ones(len(fr), bool)
-        for _ in range(4): b = np.linalg.lstsq(fr[m, 1:], fr[m, 0], rcond=None)[0]; e = fr[:, 0] - fr[:, 1:] @ b; m = np.abs(e) < 3.5 * np.median(np.abs(e[m])) + .05
-        cal['bias'] = [float(x) for x in b]
-    def model(k, h, lat, r=8.):
-        f = k.fit(g, S_JET - 9); t = h['ta'] + tt; a = k.at(f, t, g)[0]; on = h['on'] + lat; act = ((t > on) & (t < on + h['puff'] + .003) & (np.abs(a - S_JET) < r)).astype(float)
-        x = np.cumsum(np.cumsum(act)) * .0005 ** 2 * 1e6; return [np.interp(q[0], t, x) for q in h['defl']]
-    for v in range(4):
-        if len(obs[v]) < 12: raise Problem(f'Nozzle {v + 1}: too few test shots seen ({len(obs[v])}).')
-        y = np.concatenate([[s.push_seen(k, q) for q in h['defl']] for k, h in obs[v]]); E = []
-        for lat in np.arange(.0, .0365, .001):
-            m = np.concatenate([model(k, h, lat) for k, h in obs[v]]); a = max(0., (m @ y) / (m @ m + 1e-9)); E.append((np.sum(np.minimum((y - a * m) ** 2, 49.)), lat, a))
-        e, lat, a = min(E); e0 = np.sum(np.minimum(y ** 2, 49.)); best.append((lat, a, 1 - e / e0))
-        if a * 1000 < 20 or 1 - e / e0 < .2: raise Problem(f'Nozzle {v + 1} does not move the beans enough. More pressure, or move the nozzle bar closer.')
-    fit = np.array([b[0] for b in best]); step = float(np.median(fit - L0))    # pressure and camera must agree on the differences between the valves
-    lat = .4 * np.where(np.abs(fit - L0 - step) < .003, fit, L0 + step) + .6 * (L0 + step); cal['latency'] = [float(np.clip(x, .001, .04)) for x in lat]
-    say('Puffs: real delay ' + ', '.join(f'{1000 * x:.0f}' for x in lat) + ' ms, push ' + ', '.join(f'{b[1] * 1000:.0f}' for b in best) + ' m/s2')
+        run(machine, sorter, 5.0, sorter.flow)
+        if min(shots) >= need:
+            break
 
-def colour(src, cal, say, ask):
-    """one cup of good beans, one cup of quakers. The machine finds the line between them."""
-    C = []
-    for name in ('GOOD beans', 'QUAKERS'):
-        ask(f'Put about 50 {name} in the empty hopper'); s = Sorter(src, cal, 'watch'); done = []; s.on_done = done.append; run(src, s, 6., s.flow)
+    g = cal['g']
+    first_guess = np.array(cal['latency'])
+    seen = [[(track, shot) for track, shot in sorter.shots if shot['v'] == valve and shot.get('defl')] for valve in range(4)]
+    cal['bias'] = _zero_line(sorter, not_shot)
+
+    times = np.arange(-0.03, 0.05, 0.0005)
+
+    def expected(track, shot, latency, reach=8.0):
+        """how far a puff with this delay would have pushed the bean, at every look behind the jets"""
+        fit = track.fit(g, S_JET - 9)
+        t = shot['ta'] + times
+        s = fit.at(t, g)[0]
+        on = shot['on'] + latency
+        in_jet = ((t > on) & (t < on + shot['puff'] + 0.003) & (np.abs(s - S_JET) < reach)).astype(float)
+        moved = np.cumsum(np.cumsum(in_jet)) * 0.0005 ** 2 * 1e6
+        return [np.interp(look[0], t, moved) for look in shot['defl']]
+
+    best = []                                          # for each valve: (delay, push, how much of the movement that explains)
+    for valve in range(4):
+        if len(seen[valve]) < 12:
+            raise Problem(f'Nozzle {valve + 1}: too few test shots seen ({len(seen[valve])}).')
+        pushed = np.concatenate([[sorter.push_seen(track, look) for look in shot['defl']] for track, shot in seen[valve]])
+        tries = []
+        for latency in np.arange(0.0, 0.0365, 0.001):
+            model = np.concatenate([expected(track, shot, latency) for track, shot in seen[valve]])
+            push = max(0.0, (model @ pushed) / (model @ model + 1e-9))
+            tries.append((np.sum(np.minimum((pushed - push * model) ** 2, 49.0)), latency, push))
+        error, latency, push = min(tries)
+        nothing = np.sum(np.minimum(pushed ** 2, 49.0))
+        best.append((latency, push, 1 - error / nothing))
+        if push * 1000 < 20 or 1 - error / nothing < 0.2:
+            raise Problem(f'Nozzle {valve + 1} does not move the beans enough. More pressure, or move the nozzle bar closer.')
+
+    # pressure and camera must agree on the differences between the valves
+    by_camera = np.array([b[0] for b in best])
+    step = float(np.median(by_camera - first_guess))
+    agrees = np.abs(by_camera - first_guess - step) < 0.003
+    latency = 0.4 * np.where(agrees, by_camera, first_guess + step) + 0.6 * (first_guess + step)
+    cal['latency'] = [float(np.clip(x, 0.001, 0.04)) for x in latency]
+    say('Puffs: real delay ' + ', '.join(f'{1000 * x:.0f}' for x in latency) + ' ms, push '
+        + ', '.join(f'{b[1] * 1000:.0f}' for b in best) + ' m/s2')
+
+
+def _zero_line(sorter, not_shot):
+    """What beans do behind the jets that were NOT hit. A hit is measured against this."""
+    looks = [(look[1], *sorter.where(track, look)) for track in not_shot for look in sorter.deflection(track)]
+    if len(looks) <= 60:
+        return [0.0] * 4
+    looks = np.array(looks)
+    sound = np.ones(len(looks), bool)
+    for _ in range(4):
+        bias = np.linalg.lstsq(looks[sound, 1:], looks[sound, 0], rcond=None)[0]
+        error = looks[:, 0] - looks[:, 1:] @ bias
+        sound = np.abs(error) < 3.5 * np.median(np.abs(error[sound])) + 0.05
+    return [float(x) for x in bias]
+
+
+def colour(machine, cal, say, ask):
+    """One cup of good beans, one cup of quakers. The machine finds the line between them."""
+    looks = []
+    for question, name in ((questions.GOOD_BEANS, 'GOOD beans'), (questions.QUAKERS, 'QUAKERS')):
+        ask(question)
+        sorter = Sorter(machine, cal, 'watch')
+        done = []
+        sorter.on_done = done.append
+        run(machine, sorter, 6.0, sorter.flow)
         for _ in range(8):
-            if len(done) >= 40: break
-            run(src, s, 3., s.flow)
-        L = [np.median([l for l, q in zip(k.lab, k.cam) if q == c], 0) for k in done for c in 'AB' if k.cam.count(c) >= 2]
-        if len(L) < 40: raise Problem(f'Only {len(L)} looks at the {name}. Run this step again with more beans.')
-        C.append(np.array(L))
-    a, b = C; sw = np.cov(a.T) + np.cov(b.T) + np.eye(3) * .5; w = np.linalg.solve(sw, b.mean(0) - a.mean(0)); w /= np.linalg.norm(w); pa, pb = a @ w, b @ w
-    ma, mb, sa, sb = np.median(pa), np.median(pb), pa.std(), pb.std(); lim = ma + (mb - ma) * (sa * 1.3) / (sa * 1.3 + sb); cal['colour'] = dict(w=w.tolist(), limit=float(lim), good=np.median(a, 0).tolist()); gap = (mb - ma) / (sa + sb)
-    say(f'Colour: line found. {np.mean(pa < lim) * 100:.0f} % of the good looks and {np.mean(pb > lim) * 100:.0f} % of the quaker looks are on the right side' + ('' if gap > 2 else '. The two are close together: check the light'))
+            if len(done) >= 40:
+                break
+            run(machine, sorter, 3.0, sorter.flow)
+        seen = [track.colour(cam) for track in done for cam in 'AB' if track.cam.count(cam) >= 2]
+        if len(seen) < 40:
+            raise Problem(f'Only {len(seen)} looks at the {name}. Run this step again with more beans.')
+        looks.append(np.array(seen))
 
-def everything(src, cal, say, ask, with_colour=True):
-    ask('Fill the hopper with about 300 g of normal beans, and put a box under both chutes')
-    for f in (air, trays, view, timing): f(src, cal, say)
-    cal['machine'] = cal['pressure']                       # the puffs are timed for this air pressure
-    if with_colour: ask('Empty the hopper and let the trays run empty'); colour(src, cal, say, ask)
+    good, pale = looks
+    spread = np.cov(good.T) + np.cov(pale.T) + np.eye(3) * 0.5
+    w = np.linalg.solve(spread, pale.mean(0) - good.mean(0))       # the direction in which the two differ most clearly
+    w /= np.linalg.norm(w)
+    good_on_w, pale_on_w = good @ w, pale @ w
+    good_middle, pale_middle = np.median(good_on_w), np.median(pale_on_w)
+    good_width, pale_width = good_on_w.std(), pale_on_w.std()
+    limit = good_middle + (pale_middle - good_middle) * (good_width * 1.3) / (good_width * 1.3 + pale_width)
+    cal['colour'] = dict(w=w.tolist(), limit=float(limit), good=np.median(good, 0).tolist())
+    gap = (pale_middle - good_middle) / (good_width + pale_width)
+    say(f'Colour: line found. {np.mean(good_on_w < limit) * 100:.0f} % of the good looks and '
+        f'{np.mean(pale_on_w > limit) * 100:.0f} % of the quaker looks are on the right side'
+        + ('' if gap > 2 else '. The two are close together: check the light'))
+
+
+def everything(machine, cal, say, ask, with_colour=True):
+    """The whole calibration of a machine, in the order in which the steps need each other."""
+    ask(questions.FILL_HOPPER)
+    for step in (air, trays, view, timing):
+        step(machine, cal, say)
+    cal['machine'] = cal['pressure']                   # the puffs are timed for this air pressure
+    if with_colour:
+        ask(questions.RUN_EMPTY)
+        colour(machine, cal, say, ask)
     return cal

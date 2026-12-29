@@ -1,0 +1,167 @@
+"""What the machine can do. Every job runs in the thread that the Control gives it, and gets that Control.
+
+A job says what it is doing with control.say(), asks the owner with control.ask(), and ends
+by setting control.result. Trouble that the owner must put right is a calibrate.Problem.
+"""
+import copy
+import os
+import time
+
+from sorter import calibrate, questions
+from sorter.beans import Guard, Teach
+from sorter.core import Sorter
+
+LESSON_BEANS = (100, 600)              # so many beans a lesson needs at least, and at most
+LESSON_RATE = 20.0                     # beans per second while photos are taken: slowly, one by one
+ALMOST_BLACK = 40                      # brightness below which camera B is looking at an empty machine, not at white paper
+
+
+def sort(control):
+    """Blows out the pale beans until no more beans come."""
+    cal = control.cal_now
+    machine = control.open_machine(cal)
+    control.say('Filling with air')
+    machine.pump_to(cal['pressure'], 20)
+    control.say('Sorting')
+    control.sorter = sorter = Sorter(machine, cal)
+    _save_photos(control, machine, sorter)
+    control.started = time.time()
+    guard = Guard(cal['colour'])
+    guard.done = guard.done or control.force
+    done = False
+
+    def tick(now):
+        nonlocal done
+        sorter.flow(now)
+        done = done or sorter.finished(now)
+        odd = guard.look(sorter.first_colours)
+        if odd:
+            _wrong_beans(control, *odd)
+
+    while not done:
+        calibrate.run(machine, sorter, 0.5, tick)
+    control.result = 'No more beans. The machine switched itself off.'
+
+
+def _wrong_beans(control, looks, colour):
+    """These beans do not look like their profile: stop, and say which profile would fit."""
+    name = control.profile_now['name']
+    fitting = Guard.nearest(colour, control.profiles.all(), control.profile_now['id'])
+    other = control.profiles.get(fitting)
+    control.wrong = dict(looks=looks, suggest=fitting)
+    raise calibrate.Problem(f'These beans look {looks} than “{name}”.' + (f" They look like “{other['name']}”." if other else ''))
+
+
+def _save_photos(control, machine, sorter):
+    """A photo of every bean that is blown out."""
+    try:
+        from sorter.pictures import Pictures
+        control.photos = photos = Pictures(os.path.join(control.folder, 'pictures', control.batch_id))
+    except Exception:
+        return                                             # disk full or not allowed: sorting is more important
+
+    def snap(track):
+        try:
+            photos.put(machine.snap(track), machine.now() - sorter.started)
+        except Exception:
+            photos.missing += 1
+
+    sorter.on_reject = snap
+
+
+def calibrate_machine(control):
+    """The machine measures itself. It works on a copy: a stopped calibration changes nothing."""
+    cal = copy.deepcopy(control.cal)
+    machine = control.open_machine(cal)
+    control.ask(questions.PAPER_IN)
+    while max(machine.white()) < ALMOST_BLACK:
+        control.ask(questions.PAPER_NOT_SEEN)
+    control.ask(questions.PAPER_OUT)
+    calibrate.everything(machine, cal, control.say, control.ask, with_colour=False)
+    control.cal = cal
+    control.save_calibration()
+    control.result = 'Calibration finished and saved.'
+
+
+def colour(control):
+    """Learns a bean profile from beans that were picked by hand: a cup of good ones, a cup of quakers."""
+    cal = copy.deepcopy(control.cal)
+    machine = control.open_machine(cal)
+    control.ask(questions.RUN_EMPTY)
+    calibrate.colour(machine, cal, control.say, control.ask)
+    control.save_colour(control.profile_now['id'], control.profile_now['name'], cal['colour'], 'picked')
+
+
+def teach(control):
+    """About 300 beans walk past the cameras. Nothing is blown out; the photos are put in order from dark to pale."""
+    fewest, most = LESSON_BEANS
+    cal = copy.deepcopy(control.cal)
+    cal['target_rate'] = min(LESSON_RATE, cal['target_rate'])
+    machine = control.open_machine(cal)
+    control.ask(questions.POUR_BEANS)
+    control.say('Taking photos')
+    control.lesson = lesson = Teach(control.profile_now['id'], control.profile_now['name'])
+    sorter = Sorter(machine, cal, 'watch')
+    sorter.cal['stop_after'] = 6.0
+    done = False
+
+    def seen(track):
+        sorter.note_bean(machine.now())
+        if track.cam.count('A') + track.cam.count('B') >= 3:
+            lesson.add(track, machine.snap(track))
+
+    def tick(now):
+        nonlocal done
+        sorter.flow(now)
+        done = done or sorter.finished(now) or len(lesson.beans) >= most
+
+    sorter.on_done = seen
+    while not done:
+        calibrate.run(machine, sorter, 0.5, tick)
+    if len(lesson.beans) < fewest:
+        control.lesson = None
+        raise calibrate.Problem(f'Only {len(lesson.beans)} beans came past. Pour in more, at least {fewest}.')
+    lesson.ready()
+    control.result = 'Now show the machine where the pale beans begin.'
+
+
+def trays(control):
+    """The tray test: the two trays follow the sliders on the page, until stop."""
+    machine = control.open_machine(control.cal, cameras=False)
+    sent = None
+    while not control.stop_wanted:
+        if control.tray != sent:
+            sent = list(control.tray)
+            machine.trays(*sent)
+        error = getattr(getattr(machine, 'pico', None), 'error', None)
+        if error:
+            raise RuntimeError(error)
+        time.sleep(0.1)
+
+
+def check(control):
+    """The first look at a new machine: are both boards, both cameras and the light there? Then it leaves the cameras on."""
+    machine = control.open_machine(control.cal)
+    control.say('Boards: both answer')
+    end = time.time() + 1.5
+    while time.time() < end:
+        for _ in machine.frames(0.3):
+            pass
+    dark = []
+    for cam in 'AB':
+        look = machine.look(cam)
+        if look is None:
+            raise RuntimeError(f'Camera {cam} sends no picture. Check both ends of its cable.')
+        picture = look[0]
+        if (picture.max(2) > 150).mean() < 0.004:          # hardly a pixel is bright: the LED strips are not in the picture
+            dark.append(cam)
+    control.say('Cameras: both send pictures')
+    control.say('Light: ' + ('on' if not dark else
+                             'camera ' + ' and '.join(dark) + ' sees almost no light. Check the LED strip and its plug'))
+    end = time.time() + 300                                # the cameras stay on, for the page to show them
+    while time.time() < end and not control.stop_wanted:
+        for _ in machine.frames(0.5):
+            pass
+
+
+JOBS = dict(sort=sort, calibrate=calibrate_machine, colour=colour, teach=teach, trays=trays, check=check)

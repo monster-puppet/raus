@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>RAUS</title>
+  <meta name="theme-color" content="#111111">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23111'/%3E%3Ccircle cx='50' cy='50' r='24' fill='%23E9561D'/%3E%3C/svg%3E">
+  <!-- look.js sets bright or dark before anything is painted -->
+  <script src="/page/look.js"></script>
+  <link rel="stylesheet" href="/page/style.css">
+  <!-- the photo of the Sort tab is fetched with the page, so it is there when the tab opens -->
+  <link rel="preload" as="image" href="/hero.jpg">
+  <!-- app.js starts the page when all of it is there. Nothing is painted before that. -->
+  <script type="module" src="/page/app.js" blocking="render"></script>
+  <link rel="modulepreload" href="/page/beans.js">
+  <link rel="modulepreload" href="/page/cameras.js">
+  <link rel="modulepreload" href="/page/connect.js">
+  <link rel="modulepreload" href="/page/dom.js">
+  <link rel="modulepreload" href="/page/history.js">
+  <link rel="modulepreload" href="/page/keyboard.js">
+  <link rel="modulepreload" href="/page/machine.js">
+  <link rel="modulepreload" href="/page/power.js">
+  <link rel="modulepreload" href="/page/settings.js">
+  <link rel="modulepreload" href="/page/setup.js">
+  <link rel="modulepreload" href="/page/slider.js">
+  <link rel="modulepreload" href="/page/sorting.js">
+  <link rel="modulepreload" href="/page/stream.js">
+  <link rel="modulepreload" href="/page/swipe.js">
+  <link rel="modulepreload" href="/page/tabs.js">
+  <link rel="modulepreload" href="/page/update.js">
+  <link rel="modulepreload" href="/page/wifi.js">
+</head>
+<body>
+  <!-- The drawings of all icons. An icon is used with <svg class="i"><use href="#name"/></svg>. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="bean" viewBox="0 0 24 24"><g transform="rotate(35 12 12)"><ellipse cx="12" cy="12" rx="6.5" ry="9.5"/><path d="M12 2.5c-3 3.5 2.6 6.5 0 9.5s3 6 0 9.5"/></g></symbol>
+      <symbol id="cam" viewBox="0 0 24 24"><path d="M4 7.5h3.2L9 5h6l1.8 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19.500H4A1.500 1.500 0 0 1 2.500 18V9A1.500 1.500 0 0 1 4 7.500z"/><circle cx="12" cy="13" r="3.600"/></symbol>
+      <symbol id="aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.500"/><circle cx="12" cy="12" r="1.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+      <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.800"/><circle cx="9" cy="17" r="2.800"/></symbol>
+      <symbol id="bag" viewBox="0 0 24 24"><path d="M7 3h10v3.500l1.500 3V19.500A1.500 1.500 0 0 1 17 21H7a1.500 1.500 0 0 1-1.500-1.500V9.500l1.500-3zM7 6.500h10"/><path d="M12 11.500c-2 1.600-2 4.400 0 6 2-1.600 2-4.400 0-6z"/></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M7.500 4.800v14.400a.8.8 0 0 0 1.200.7l11.300-7.200a.8.8 0 0 0 0-1.400L8.700 4.100a.8.8 0 0 0-1.200.7z" fill="currentColor"/></symbol>
+      <symbol id="halt" viewBox="0 0 24 24"><rect x="5.500" y="5.500" width="13" height="13" rx="2.500" fill="currentColor"/></symbol>
+      <symbol id="wind" viewBox="0 0 24 24"><path d="M3 9h11.500a2.800 2.800 0 1 0-2.700-3.500M3 13h15.500a2.800 2.800 0 1 1-2.700 3.500M3 17h7.500a2 2 0 1 1-1.900 2.600"/></symbol>
+      <symbol id="fast" viewBox="0 0 24 24"><path d="M4.500 18a9 9 0 1 1 15 0M12 14l4-5"/><circle cx="12" cy="14.500" r="1.300"/></symbol>
+      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 8.500V13l3 2M9.500 2h5"/></symbol>
+      <symbol id="tag" viewBox="0 0 24 24"><path d="M3.500 4.500v7.300a2 2 0 0 0 .6 1.400l7.200 7.200a2 2 0 0 0 2.800 0l6.300-6.300a2 2 0 0 0 0-2.800l-7.200-7.200a2 2 0 0 0-1.400-.6H4.500a1 1 0 0 0-1 1z"/><circle cx="8" cy="8" r="1.200"/></symbol>
+      <symbol id="warn" viewBox="0 0 24 24"><path d="M12 3.500 2.500 20h19zM12 10v4.500M12 17.300v.1"/></symbol>
+      <symbol id="hand" viewBox="0 0 24 24"><path d="M8 12.500V5.500a1.500 1.500 0 0 1 3 0V11M11 11V4a1.500 1.500 0 0 1 3 0v7M14 11V5.500a1.500 1.500 0 0 1 3 0V14c0 4-2.300 7-6 7-3 0-4.300-1.500-5.700-4L3.500 13.800a1.500 1.500 0 0 1 2.500-1.600L8 14.500"/></symbol>
+      <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+      <symbol id="drop" viewBox="0 0 24 24"><path d="M12 3s6.500 6.700 6.500 11.300a6.500 6.500 0 0 1-13 0C5.500 9.700 12 3 12 3zM12 17.500a3.200 3.200 0 0 1-3.200-3.200"/></symbol>
+      <symbol id="wave" viewBox="0 0 24 24"><path d="M8 5 6 8l3 4-3 4 2 3M16 5l2 3-3 4 3 4-2 3M12 7v10"/></symbol>
+      <symbol id="valve" viewBox="0 0 24 24"><path d="M3 9.500v9l9-4.500zM21 9.500v9L12 14zM12 14V6M8.500 5.500h7"/></symbol>
+      <symbol id="puff" viewBox="0 0 24 24"><path d="M3 9h5v6H3zM12 12h9M12 7.500l6-3M12 16.500l6 3"/></symbol>
+      <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3.600-3.600a4 4 0 0 0-5.700-5.700L12 6.300M14 10a4 4 0 0 0-5.700 0l-3.600 3.600a4 4 0 0 0 5.700 5.700l1.600-1.600"/></symbol>
+      <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v9M6.600 6.600a8 8 0 1 0 10.800 0"/></symbol>
+      <symbol id="wifi_" viewBox="0 0 24 24"><path d="M2.500 9a14 14 0 0 1 19 0M6 12.700a9 9 0 0 1 12 0M9.300 16.300a4 4 0 0 1 5.400 0M12 19.800v.01"/></symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12M7 10.500l5 5 5-5M4 20.500h16"/></symbol>
+      <symbol id="next_" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+      <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    </defs>
+  </svg>
+  <header>
+    <button class="home" aria-label="RAUS, back to Sort">
+      <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1122 198" role="img" aria-label="RAUS">
+        <g fill="none" stroke="currentColor" stroke-width="14" stroke-miterlimit="10">
+          <path d="M7 198V7H70C113 7 134 29 134 66C134 103 113 125.500 70 125.500H7"/>
+          <path d="M547.500 0V113C547.500 164 572 191.500 615 191.500C658 191.500 682.500 164 682.500 113V0"/>
+          <path d="M941 23.5C925 13 906 6.500 886 6.500C851 6.500 829.500 26 829.500 53.500C829.500 84 856 91.500 885 99C918 107.500 945.500 117 945.500 146.500C945.500 174 922 192 886 192C860 192 837 182.500 821.500 167.500"/>
+        </g>
+        <path fill="currentColor" d="M82 128L97.500 124L143 198H127ZM329.500 0H343.500L427.500 198H412L336.500 16L260.500 198H245.500ZM283 130H390V143H279Z"/>
+        <circle cx="1087" cy="163" r="35" fill="#E9561D"/>
+      </svg>
+    </button>
+    <button id="skip" hidden>Leave setup</button>
+    <button class="b o s" id="stop" hidden><svg class="i"><use href="#halt"/></svg>Stop</button>
+    <button id="pw" aria-label="Standby or switch off"><svg class="i"><use href="#power"/></svg></button>
+  </header>
+
+  <!-- The open tab. It stays hidden until the machine has answered for the first time. -->
+  <main class="load">
+
+    <!-- Messages that lie above every tab: an error, a question of the machine, wrong beans -->
+    <div class="note" id="error" role="alert" hidden>
+      <svg class="i"><use href="#warn"/></svg>
+      <p></p>
+    </div>
+    <div class="note" id="ask" hidden>
+      <svg class="i"><use href="#hand"/></svg>
+      <p></p>
+      <div class="row">
+        <button class="b" id="ok_">Done</button>
+        <button class="b l" id="cancel">Cancel</button>
+      </div>
+    </div>
+    <div class="note" id="wrong" role="alert" hidden>
+      <svg class="i"><use href="#warn"/></svg>
+      <p></p>
+      <div class="row">
+        <button class="b" id="wuse"></button>
+        <button class="b l" id="wany">Sort anyway</button>
+        <button class="b l" id="wnew">Teach these beans</button>
+      </div>
+    </div>
+
+    <!-- The guided setup. setup.js fills it. -->
+    <section id="setup" hidden>
+      <div class="wz">
+        <div class="bar" id="wbar"></div>
+        <div id="wbody"></div>
+        <div id="wslot"></div>
+        <div class="foot" id="wfoot"></div>
+      </div>
+    </section>
+
+    <!-- Tab: Sort -->
+    <section id="sort">
+      <div>
+        <div class="stage">
+          <canvas id="cv" aria-hidden="true"></canvas>
+          <div class="tx" role="status">
+            <h1 id="state">Connecting</h1>
+            <p id="sub"></p>
+          </div>
+        </div>
+        <div class="f">
+          <div>
+            <b id="good">0</b>
+            <span>good beans</span>
+          </div>
+          <div>
+            <b id="qk">0</b>
+            <span id="qp">pale beans out</span>
+          </div>
+          <div>
+            <b id="rate">0</b>
+            <span>beans per second</span>
+          </div>
+          <div>
+            <b id="tm">0:00</b>
+            <span id="air">0.0 bar</span>
+          </div>
+        </div>
+      </div>
+      <div class="go">
+        <div class="q" id="queue" hidden>
+          <h3 id="qh">Next in the queue</h3>
+          <div class="li" id="ql" style="margin-top:8px"></div>
+        </div>
+        <button class="b" id="next" style="min-height:68px;font-size:20px" hidden></button>
+        <div id="pick">
+          <select class="in" id="prof" aria-label="Beans"></select>
+        </div>
+        <input class="in" id="name" maxlength="60" placeholder="Batch name (optional)" aria-label="Batch name" autocomplete="off">
+        <button class="b" id="start"></button>
+        <button class="b l" id="addq">Add to queue</button>
+        <p class="hint" id="hint"></p>
+        <label class="pre" id="pre" hidden>Pretend machine, filled with <select id="roast"><option value="light">light roast</option><option value="medium">medium roast</option><option value="dark">dark roast</option></select></label>
+      </div>
+    </section>
+
+    <!-- Tab: Cameras -->
+    <section id="cams" hidden>
+      <div class="cams">
+        <figure>
+          <div>
+            <svg class="i"><use href="#cam"/></svg>
+            <img id="A" alt="Live picture, camera A" hidden>
+          </div>
+          <figcaption>Camera A</figcaption>
+        </figure>
+        <figure>
+          <div>
+            <svg class="i"><use href="#cam"/></svg>
+            <img id="B" alt="Live picture, camera B" hidden>
+          </div>
+          <figcaption>Camera B</figcaption>
+        </figure>
+      </div>
+      <p class="dim" id="cmsg" role="status"></p>
+    </section>
+
+    <!-- Tab: Beans -->
+    <section id="beans" hidden>
+      <div class="gate" id="review" hidden>
+        <h2>Where do the pale beans begin?</h2>
+        <p class="dim">All beans from dark to pale. Drag the line, or tap a photo. Everything to the right of the line will be blown out.</p>
+        <div class="strip" id="strip" role="slider" tabindex="0" aria-label="Where the pale beans begin">
+          <canvas></canvas>
+          <i></i>
+        </div>
+        <p id="rcount" style="font-weight:600"></p>
+        <div class="ph">
+          <div>
+            <p>Good, just before the line</p>
+            <section id="pstay"></section>
+          </div>
+          <div>
+            <p>Pale, just after the line</p>
+            <section id="pout"></section>
+          </div>
+        </div>
+        <div class="row">
+          <button class="b" id="rsave"></button>
+          <button class="b l" id="rdrop">Throw away</button>
+        </div>
+      </div>
+      <div class="gate" id="shoot" hidden>
+        <h2 id="sh1"></h2>
+        <p class="dim" id="sh2"></p>
+      </div>
+      <div class="two">
+        <div>
+          <h2>Your beans</h2>
+          <p class="dim" style="margin-bottom:14px">Each profile holds the colour of the beans and how to sort them.</p>
+          <div id="plist"></div>
+        </div>
+        <div>
+          <h2>New beans</h2>
+          <p class="dim" style="margin-bottom:14px">Pour in about 300 beans. The machine takes photos, and you show it where the pale ones begin. It takes about a minute.</p>
+          <input class="in" id="pname" maxlength="60" placeholder="Name, for example Light roast" aria-label="Name of the beans" autocomplete="off" style="margin-bottom:12px">
+          <button class="b" id="pnew" style="width:100%;margin-bottom:12px">Teach with photos</button>
+          <button class="b l" id="phand" style="width:100%">Use hand-picked beans</button>
+          <p class="hint" style="margin-top:10px">Hand-picked: 50 good and 50 pale beans. Better for coffee with very few pale beans.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: Settings, with one page behind every tile -->
+    <section id="mach" hidden>
+      <div id="menu">
+        <div class="tiles" id="tiles"></div>
+        <button class="it more" id="again_"><div><b>Guided setup</b><small>Walks you through everything again, step by step.</small></div><svg class="i"><use href="#next_"/></svg></button>
+      </div>
+      <div id="subs" hidden>
+        <button class="bk" id="mback"><svg class="i"><use href="#back"/></svg>Settings</button>
+        <div class="sub" id="m_cal">
+          <div class="two">
+            <div>
+              <h2>Calibrate</h2>
+              <p class="dim gap">After building the machine or moving a part. Have 300 g of beans and white paper ready. Your beans keep their profiles.</p>
+              <p class="note" id="retime" hidden style="font-weight:500">The air pressure was changed. The puffs are timed for the old one, so calibrate again.</p>
+              <button class="b wide" id="calall">Calibrate</button>
+            </div>
+            <ol id="steps"></ol>
+          </div>
+        </div>
+        <div class="sub" id="m_air">
+          <h2>Air pressure</h2>
+          <p class="dim gap">How hard the puffs blow. Calibrate again after changing it.</p>
+          <div id="sliders"></div>
+        </div>
+        <div class="sub" id="m_trays">
+          <div class="two">
+            <div>
+              <h2>Trays</h2>
+              <p class="dim gap">Only the trays run, without cameras and air. Put in a few beans: they should walk forward calmly.</p>
+              <button class="b wide" id="tray"></button>
+            </div>
+            <div id="trays"></div>
+          </div>
+        </div>
+        <div class="sub" id="m_wifi">
+          <h2>Wi-Fi</h2>
+          <div class="wf" id="wifi" style="margin-top:10px"></div>
+        </div>
+        <div class="sub" id="m_scr">
+          <h2>Colours</h2>
+          <p class="dim gap">Only for the screen you are looking at. Every phone has its own.</p>
+          <div class="opt duo" id="look" role="radiogroup" aria-label="Colours"></div>
+          <h2>Standby</h2>
+          <p class="dim gap">The screen goes dark when nobody uses it. Touch it to wake it up.</p>
+          <div class="opt" id="stby" role="radiogroup" aria-label="Standby after"></div>
+        </div>
+        <div class="sub" id="m_soft">
+          <h2>Firmware</h2>
+          <div class="it" style="padding:6px 0 18px">
+            <div>
+              <b id="ver"></b>
+              <small id="vtx"></small>
+            </div>
+            <button class="b l s" id="vck">Check now</button>
+          </div>
+          <div class="gate" id="upd" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: History -->
+    <section id="hist" hidden>
+      <div id="list"></div>
+      <p class="dim" id="none">Your sorted batches will show up here.</p>
+    </section>
+
+    <!-- Tab: Connect -->
+    <section id="con" hidden>
+      <p class="note" id="coff" hidden>The connection program is not running. Sorting works without it.</p>
+      <div id="conin">
+        <div class="gate" id="gate" hidden></div>
+        <div class="two">
+          <div>
+            <h2>Connect something new</h2>
+            <p class="dim" style="margin-bottom:16px">You always approve it here first.</p>
+            <button class="b" id="chome" style="width:100%;margin-bottom:26px">Phone or app at home</button>
+            <h3>Service on the internet</h3>
+            <p class="dim" id="kb" style="margin:2px 0 10px"></p>
+            <div class="row" style="flex-wrap:nowrap">
+              <input class="in" id="addr" placeholder="coffee.example.com" aria-label="Address of the service" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url">
+              <button class="b" id="cnet">Connect</button>
+            </div>
+          </div>
+          <div>
+            <div class="it" style="padding-top:0">
+              <div>
+                <h2 style="margin:0">Remote control</h2>
+                <small id="rtx"></small>
+              </div>
+              <button class="sw" id="remote" role="switch" aria-label="Remote control"></button>
+            </div>
+            <div id="clients" style="margin-top:10px"></div>
+          </div>
+        </div>
+        <details id="logbox" style="margin-top:36px">
+          <summary>What happened</summary>
+          <div id="log"></div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <!-- The tabs. tabs.js makes the buttons, and moves this into the header on a wide screen. -->
+  <nav role="tablist"></nav>
+
+  <!-- What lies over the whole page: the power sheet, the dark screen, the keyboard, goodbye, the countdown -->
+  <div id="sheet" role="dialog" aria-label="Standby or switch off" hidden>
+    <div>
+      <h2>Finished for now?</h2>
+      <p class="dim">Switch off before you pull the plug.</p>
+      <button class="b l" id="sby">Standby, screen off</button>
+      <button class="b l" id="restart">Restart</button>
+      <button class="b" id="off">Switch off</button>
+      <button class="b l" id="shx">Cancel</button>
+    </div>
+  </div>
+  <div id="dark" hidden></div>
+  <div id="kbd" hidden aria-hidden="true"></div>
+  <div id="bye" role="alert" hidden>
+    <h1></h1>
+    <p></p>
+  </div>
+  <div id="count" role="alertdialog" aria-label="Countdown" hidden>
+    <h1></h1>
+    <p></p>
+    <b></b>
+    <button class="b o" id="cstop"><svg class="i"><use href="#halt"/></svg>Stop</button>
+  </div>
+</body>
+</html>

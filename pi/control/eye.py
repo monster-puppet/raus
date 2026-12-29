@@ -1,0 +1,60 @@
+"""The cameras for whoever looks at the Cameras page.
+
+They go on with the first picture that is asked for, and off when nobody looks any more.
+This is no job: sorting, updates and standby never wait for it.
+"""
+import copy
+import threading
+import time
+
+
+class Eye:
+    LOOKS_AWAY_AFTER = 5               # seconds without a picture being asked for
+    WAIT_AFTER_ERROR = 4               # seconds before the cameras are tried again
+
+    def __init__(self, control):
+        self.control = control
+        self.machine = None
+        self.error = None
+        self._thread = None
+        self._asked = 0.0              # when a picture was last asked for
+        self._failed = 0.0
+        self._quit = False
+
+    def want(self):
+        """Somebody wants a picture: switch the cameras on, unless a job has them or is about to."""
+        self._asked = time.time()
+        control = self.control
+        with control.lock:                                 # never while a job runs or begins
+            running = self._thread and self._thread.is_alive()
+            if control.busy() or control.leaving or running or time.time() - self._failed < self.WAIT_AFTER_ERROR:
+                return
+            self._quit = False
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+
+    def _run(self):
+        try:
+            machine = self.machine = self.control.make_machine(copy.deepcopy(self.control.cal))
+            self.error = None
+            while not self._quit and time.time() - self._asked < self.LOOKS_AWAY_AFTER:
+                for _ in machine.frames(0.2):
+                    pass
+        except Exception as error:
+            if not self._quit:
+                self.error = str(error) or type(error).__name__
+                self._failed = time.time()
+        finally:
+            machine, self.machine = self.machine, None
+            try:
+                if machine:
+                    machine.stop()
+            except Exception as error:
+                self.error = str(error)
+                self._failed = time.time()
+
+    def close(self):
+        """Lets go of the cameras, and waits until that is done."""
+        self._quit = True
+        if self._thread:
+            self._thread.join(10)
