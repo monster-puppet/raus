@@ -1,6 +1,7 @@
 """Updating from beginning to end on this PC, with a pretend GitHub and a pretend machine. python tests/test_update.py"""
 import base64
 import functools
+import http.client
 import http.server
 import io
 import json
@@ -53,7 +54,7 @@ def ask(path, wish=None):
             return json.load(answer)
     except urllib.error.HTTPError as error:
         return json.load(error)
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):       # also: stopped in the middle of its answer
         return {}
 
 
