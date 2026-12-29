@@ -90,6 +90,10 @@ class Pretend(Twin):
                 photos.append((cam, lambda bean=bean: cut(self.draw([bean])[0], bean[0] / 2, bean[1] / 2), lab))
         return photos
 
+    def burst(self):
+        """The last pictures of both cameras, like the real machine gives them. They are only drawn when somebody needs them."""
+        return [(cam, t, lambda beans=beans: self.draw(beans)[0], beans) for cam in 'AB' for t, _, beans in list(self.ring[cam])]
+
     def frames(self, seconds):
         started, clock_then = time.time(), self.clock
         for frame in super().frames(seconds):

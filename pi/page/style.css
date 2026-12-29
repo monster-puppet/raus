@@ -749,6 +749,48 @@ select.in option {
   overflow-wrap: anywhere;
 }
 
+/* History: the data that was collected of a batch, and the count by hand */
+
+.it small.dat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+
+.lk {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.chk {
+  padding: 0 0 18px;
+}
+
+.chk4 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  margin: 12px 0 14px;
+  max-width: 680px;
+}
+
+.chk4 label {
+  display: block;
+  color: var(--dim);
+  font-size: 14px;
+}
+
+.chk4 .in {
+  margin-top: 4px;
+}
+
 .it .r {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1928,6 +1970,11 @@ li.ok i {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+/* an odd tile at the end takes the whole row */
+.tiles button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .tiles button {

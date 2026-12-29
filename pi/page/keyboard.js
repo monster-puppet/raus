@@ -22,7 +22,7 @@ export function startKeyboard() {
     field = event.target;
     field.inputMode = 'none';         // keeps the keyboard of the system away
     shift = false;
-    layer = 'a';
+    layer = field.dataset.n ? 'n' : 'a';          // a field for numbers begins with the numbers
     lay();
     $('kbd').hidden = false;
     document.body.classList.add('kb');

@@ -74,7 +74,7 @@ class Records:
             shown.append(dict(start=time.strftime('%Y-%m-%d %H:%M', time.localtime(result['started'])), name=result['name'],
                               beans=result['beans'], quakers=result['removed'], seconds=result['seconds'],
                               finished='yes' if result['outcome'] == 'finished' else result['outcome'],
-                              profile=profile and profile['name']))
+                              profile=profile and profile['name'], batch=result.get('batch')))
             if isinstance(result.get('timing'), dict):         # batches from before version 2.1.0 have none
                 shown[-1]['timing'] = result['timing']
             if len(shown) == 100:

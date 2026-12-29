@@ -23,9 +23,9 @@ MOST_SOCKETS = 5                                           # open connections fo
 DAY = 86400
 
 # What an approved phone may fetch from the sorting program, and which of its buttons it may press.
-PAGES = ('/state', '/history', '/teach', '/removed', '/net', '/net/wifi.png', '/net/page.png')
+PAGES = ('/state', '/history', '/teach', '/removed', '/net', '/net/wifi.png', '/net/page.png', '/collected')
 BUTTONS = ('/start', '/stop', '/answer', '/settings', '/trays', '/profile', '/taught', '/choose', '/pretend', '/setup', '/power',
-           '/net', '/prefs', '/screen')
+           '/net', '/prefs', '/screen', '/collected', '/checked')
 
 # Every answer tells the browser to trust nothing but this machine itself.
 RULE = ("default-src 'self'; script-src 'self'{inside}; style-src 'self' 'unsafe-inline'; "
@@ -182,6 +182,9 @@ class Door:
         """An approved phone sees the same page as the touchscreen: what it asks is passed on to the sorting program."""
         path = '/' + request.match_info['page']
         phone = self._phone(request)
+        if request.method == 'GET' and path[:11] == '/collected/' and path[-4:] == '.zip' and path[11:-4].replace('_', '').isalnum():
+            # the collected data of a batch: it can be large, and is sent on while it comes
+            return await self.api.sorter.pass_on(request, path, {**SAFE, 'Cache-Control': 'no-store'})
         if request.method == 'GET' and self._may_fetch(path):
             content, status, kind = await self.api.sorter.ask('GET', path, raw=True)
             return web.Response(body=content, status=status, content_type=kind)

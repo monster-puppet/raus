@@ -16,7 +16,8 @@ from where import ADMIN, PAGE_FOLDER, PORT
 from .control import WHY
 
 JOBS = ('sort', 'calibrate', 'colour', 'teach', 'trays', 'check')
-WISHES = ('stop', 'answer', 'settings', 'trays', 'profile', 'setup', 'power', 'prefs', 'screen', 'net', 'taught', 'choose', 'pretend')
+WISHES = ('stop', 'answer', 'settings', 'trays', 'profile', 'setup', 'power', 'prefs', 'screen', 'net', 'taught', 'choose', 'pretend',
+          'collected', 'checked')
 LONGEST_WISH = 4000                    # bytes
 PAGE_FILE = re.compile(r'[a-z0-9_-]+\.(css|js)')
 KINDS = dict(css='text/css; charset=utf-8', js='text/javascript; charset=utf-8')
@@ -78,7 +79,11 @@ class Page(BaseHTTPRequestHandler):
         if path == '/state':
             return self.out(control.show())
         if path == '/history':
-            return self.out(control.records.history(control.profiles))
+            return self.out(control.history())
+        if path == '/collected':
+            return self.out(control.collected.show())
+        if path.startswith('/collected/') and path.endswith('.zip'):
+            return self.packed(path[11:-4])
         if path == '/results':
             try:
                 after = int(self.path.partition('after=')[2] or 0)
@@ -114,6 +119,21 @@ class Page(BaseHTTPRequestHandler):
             picture = control.picture(path[-1])
             return self.out(picture, 'image/jpeg') if picture else self.out(b'', code=204)
         self.out(dict(error='unknown'), code=404)
+
+    def packed(self, batch):
+        """The collected data of one batch as a zip file. It is sent while it is made, however large it is."""
+        collected = self.control.collected
+        folder = collected.path(batch)
+        if not folder or not os.path.isdir(folder) or batch == self.control.batch_id and self.control.busy():
+            return self.out(dict(error='no data'), code=404)
+        self.close_connection = True                       # the length is not known before the end
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/zip')
+        self.send_header('Content-Disposition', f'attachment; filename="raus_{batch}.zip"')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        collected.pack(batch, self.wfile)
 
     def code_picture(self, wifi):
         """The QR codes of the machine's own Wi-Fi: one to join it, one that opens its page."""
@@ -249,6 +269,16 @@ class Page(BaseHTTPRequestHandler):
         if not profiles.get(wish.get('id')):
             return WHY['unknown_profile']
         profiles.choose(wish['id'])
+
+    def wish_collected(self, wish):
+        """The button that deletes the collected data."""
+        if wish.get('delete') != 'all':
+            raise Unknown()
+        self.control.forget_data()
+
+    def wish_checked(self, wish):
+        """What the owner counted in the two boxes of one batch."""
+        return self.control.collected.check(wish.get('batch'), wish)
 
     def wish_pretend(self, wish):
         """Only the pretend machine: what is in its hopper."""

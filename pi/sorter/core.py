@@ -83,6 +83,7 @@ class Sorter:
         self.test = None               # calibration: test(track, fit) is called for every bean instead of sorting it
         self.on_done = None            # called with every bean that has left the picture
         self.on_reject = None          # called with every bean that was blown out
+        self.collect = None            # a Collector, while data is collected: it is told everything and changes nothing
         self.lead = 0.0                # decide this much earlier (the calibration shoots early on purpose)
         self.started = hardware.now()
         self._feed = None              # how hard tray 1 shakes at the moment
@@ -94,6 +95,8 @@ class Sorter:
         self.tracker.frame(cam, t, self._to_mm(cam, beans))
         now = self.hardware.now()
         self.timing.picture(now - t, bool(beans))
+        if self.collect:
+            self.collect.picture(cam, t, now, beans)
         for track in self.tracker.tracks:
             if track.decided or len(track.t) < 3:
                 continue
@@ -112,12 +115,16 @@ class Sorter:
                 self.arrivals.append(arrival)
                 self.timing.decision(time_left, seen_enough)
                 self._decide(track, fit)
+                if self.collect:
+                    self.collect.decided(track, now, time_left, seen_enough, fit, arrival)
 
         for track in self.tracker.finished:
             if self.on_done:
                 self.on_done(track)
             if track.shot:
                 self._check(track)
+            if self.collect:
+                self.collect.left(track)
         self.tracker.finished = []
 
     def _to_mm(self, cam, beans):
@@ -182,6 +189,7 @@ class Sorter:
             on = arrival - self.cal['latency'][valve] - puff / 2 + extra
             in_time = self.hardware.fire(valve, on, puff) and in_time
             track.shot = dict(v=valve, on=on, puff=puff, ta=arrival, extra=extra)
+        track.shot['valves'] = valves                      # v is only the last one of them
         if in_time:
             track.fired = fit
         else:
@@ -224,7 +232,8 @@ class Sorter:
         track.shot['defl'] = looks
         self.shots.append((track, track.shot))
         if looks and self.mode == 'sort':
-            self.stats['hit' if self.push_seen(track, looks[-1]) > 1.2 else 'miss'] += 1
+            track.shot['push'] = push = self.push_seen(track, looks[-1])
+            self.stats['hit' if push > 1.2 else 'miss'] += 1
 
     def timing_report(self):
         """How tight the timing of this run was, see Timing.report. None if no bean was decided."""

@@ -20,6 +20,7 @@ export const SETTINGS = {
   wifi: ['Wi-Fi', 'wifi_'],
   scr: ['Screen', 'moon'],
   soft: ['Firmware', 'down'],
+  data: ['Data', 'bag'],
 };
 
 export let tab = 'sort';          // the open tab, or 'setup' while the guided setup runs

@@ -17,6 +17,8 @@ export const icon = name => `<svg class="i" aria-hidden="true"><use href="#${nam
 export const still = matchMedia('(prefers-reduced-motion:reduce)');
 
 export const number = n => n.toLocaleString('en-US');
+// An amount of data in words. \u00a0 is a space at which the line is not broken.
+export const megabytes = mb => mb < 1000 ? (+mb).toFixed(mb < 10 ? 1 : 0) + '\u00a0MB' : (mb / 1000).toFixed(1) + '\u00a0GB';
 export const minutes = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 
 // How long ago something was, in words. time: seconds since 1970.

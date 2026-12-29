@@ -40,23 +40,25 @@ class Pictures:
     list.jsonl in that folder has one line per photo.
     """
 
-    def __init__(self, folder, most=6000):
+    def __init__(self, folder, most=6000, waiting=300):
         self.folder = folder
         self.most = most
         self.saved = self.missing = self.beans = 0
         os.makedirs(folder, exist_ok=True)
-        self._waiting = queue.Queue(300)
+        self._waiting = queue.Queue(waiting)
         self._thread = threading.Thread(target=self._work, daemon=True)
         self._thread.start()
 
-    def put(self, photos, at):
-        """One bean. photos: a list of (camera, a picture in RGB or a function that makes it, [L, a, b])."""
+    def put(self, photos, at, bean=None):
+        """One bean. photos: a list of (camera, a picture in RGB or a function that makes it, [L, a, b]).
+        bean: its number, if it has one already. Otherwise the beans are counted here."""
         self.beans += 1
+        number = self.beans if bean is None else bean
         for cam, picture, lab in photos:
             try:
                 if self.saved > self.most:
                     raise queue.Full
-                self._waiting.put_nowait((self.beans, cam, picture, lab, at))
+                self._waiting.put_nowait((number, cam, picture, lab, at))
             except queue.Full:
                 self.missing += 1
 

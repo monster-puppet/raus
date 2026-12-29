@@ -1,5 +1,11 @@
 # Changes
 
+## 2.2.0
+- New: Settings > Data. Switched on, the machine keeps everything about every batch for working on it later: what the cameras saw of every bean and what was decided about it, a photo of every bean, the air pressure, and short bursts of whole camera pictures. It is off unless you switch it on, and nothing is sent anywhere
+- History shows the batches that have such data. A browser can download them as one file, and you can type in what you counted by hand in the two boxes
+- For programmers: `DATA.md` describes the files, and `tools/replay.py` sorts a collected batch again on any computer, also with changed settings
+- The sorting itself is unchanged
+
 ## 2.1.0
 - History shows for every new batch how tight the timing was: how old the pictures were when the program decided with them, how much time was left then, how many beans were decided in a hurry, pictures that were skipped and puffs that came too late
 - On a slow Wi-Fi the photo of the Sort tab is there again as soon as the tab opens

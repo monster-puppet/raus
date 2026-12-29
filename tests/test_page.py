@@ -169,6 +169,34 @@ shown = set(re.findall(r'\bt\.([a-z_]+)', history[history.index('function timing
 ok('History shows only numbers that the sorter gives for the timing of a batch', shown and shown <= set(given.report(0)),
    sorted(shown - set(given.report(0))))
 
+# ---- the data that is collected for working on the machine
+def program(*path):
+    with open(os.path.join(os.path.dirname(PAGE), *path), encoding='utf-8') as f:
+        return f.read()
+
+
+collected = program('control', 'collected.py')
+about = set(re.findall(r'(\w+)=', re.search(r'def about\(.*?return dict\((.*?)\n\n', collected, re.S).group(1)))
+shown = set(re.findall(r'\bd\.([a-z_]+)', history[history.index('function collected'):history.index('export async function')]))
+ok('History shows only what the machine says about the data of a batch', shown == {'mb', 'beans', 'checked'} and shown <= about, (shown, about))
+settings = scripts['settings.js']
+kept = set(re.findall(r'\bkept\.([a-z_]+)', settings[settings.index('export async function loadCollected'):]))
+ok('Settings shows only what the machine says about all the data that is kept',
+   kept - {'error'} == set(re.findall(r'(\w+)=', re.search(r'def show\(.*?return dict\((.*?)\n', collected, re.S).group(1))), kept)
+ok('the keyboard of the touchscreen begins with the numbers in the fields for a count',
+   'field.dataset.n = 1' in history and "layer = field.dataset.n ? 'n' : 'a'" in scripts['keyboard.js'])
+
+# ---- every address that the page asks for is one that the machine answers, at the touchscreen and for a phone
+door, server = program('raus', 'door.py'), program('control', 'server.py')
+names = lambda text, name: set(re.findall(r"'(/?[a-z/.]+)'", re.search(name + r' = \((.*?)\)\n', text, re.S).group(1)))
+buttons = set(re.findall(r"\bpost\('(/[a-z]+)'", all_script)) - {'/link'}
+fetched = set(re.findall(r"\bfetch\('(/[a-z]+)'", all_script)) - {'/link', '/start'}
+ok('the touchscreen may press every button of the page', buttons and buttons - {'/start'} <= {'/' + wish for wish in names(server, 'WISHES')},
+   sorted(buttons))
+ok('and so may an approved phone', buttons <= names(door, 'BUTTONS'), sorted(buttons - names(door, 'BUTTONS')))
+ok('the touchscreen gets everything that the page reads', fetched and all(f"path == '{path}'" in server for path in fetched), sorted(fetched))
+ok('and so does an approved phone', fetched <= names(door, 'PAGES'), sorted(fetched - names(door, 'PAGES')))
+
 setup = scripts['setup.js']
 films = set(re.findall(r"(?:return|\?|:) '([a-z]+)'", setup[setup.index('function filmFor'):]))
 film_folder = os.path.join(PAGE, 'films')

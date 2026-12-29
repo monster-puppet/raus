@@ -260,6 +260,10 @@ class Machine:
                 photos.append((cam, cut(picture, bean[0] / 2, bean[1] / 2), lab))
         return photos
 
+    def burst(self):
+        """The last pictures of both cameras, about a fifth of a second: (camera, time, picture, beans in it)."""
+        return [(cam, t, picture, beans) for cam in 'AB' for t, picture, beans in list(self.ring[cam])]
+
     # ---- what the Pico does
     def trays(self, hz1, power1, hz2, power2):
         self.pico.tell(f'V {hz1:.1f} {power1:.3f} {hz2:.1f} {power2:.3f}')

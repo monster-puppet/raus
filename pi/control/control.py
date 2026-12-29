@@ -15,6 +15,7 @@ from sorter.core import Stopped, load, save, write_json
 from where import HERE, data_folder, version
 
 from . import jobs
+from .collected import Collected
 from .eye import Eye
 from .records import GRAM, Records
 
@@ -72,7 +73,8 @@ class Control:
         self.screen = system.Screen(virtual)
         self.eye = Eye(self)
         self.lock = threading.Lock()
-        self.prefs = dict(standby=10)          # small things about the machine that have nothing to do with sorting
+        self.prefs = dict(standby=10, collect=False)       # small things about the machine that have nothing to do with sorting
+        self.collected = Collected(os.path.join(self.folder, 'collected'))     # data for working on the machine, if prefs['collect']
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
         self.tray = [50.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
         self.leaving = None                    # 'off' or 'restart' while the Pi is being switched off
@@ -104,6 +106,7 @@ class Control:
         try:
             with open(os.path.join(self.folder, 'prefs.json'), encoding='utf-8') as f:
                 self.prefs.update({key: value for key, value in json.load(f).items() if key in self.prefs})
+            self.prefs['collect'] = self.prefs['collect'] is True
         except (OSError, ValueError, AttributeError):
             pass
         try:
@@ -131,6 +134,7 @@ class Control:
         self.wrong = None              # the beans do not look like the profile: dict(looks, suggest)
         self.force = False             # sort although the beans look different
         self.photos = None             # saves the photos of what is blown out
+        self.collector = None          # writes down everything about this batch, if the owner wants data
         self.countdown_end = None
 
     def ready(self):
@@ -284,7 +288,22 @@ class Control:
     def prefer(self, wish):
         if 'standby' in wish:
             self.prefs['standby'] = int(min(240, max(0, float(wish['standby']))))
+        if 'collect' in wish:
+            self.prefs['collect'] = wish['collect'] is True
         write_json(os.path.join(self.folder, 'prefs.json'), self.prefs)
+
+    def history(self):
+        """The last batches for the page. Those with collected data say so."""
+        rows = self.records.history(self.profiles)
+        for row in rows:
+            data = self.collected.about(row['batch'])
+            if data:
+                row['data'] = data
+        return rows
+
+    def forget_data(self):
+        """Deletes all collected data, but for the batch that is running."""
+        self.collected.delete(self.batch_id if self.busy() else None)
 
     def setup(self, wish):
         """The guided setup: which screen it is on. Kept on the disk, so that it goes on there after a power cut."""
@@ -378,6 +397,11 @@ class Control:
         if self.photos:
             self.photos.close()
         outcome = self._outcome() if self.job == 'sort' else None
+        if self.collector:
+            try:
+                self.collector.close(outcome)
+            except Exception:
+                pass                                       # the record of the batch is more important than this data
         writes = []
         if self.sorter:
             writes.append(lambda: self.records.note(self.batch, self.started, self.ended, self.sorter.stats, self.result))

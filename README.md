@@ -21,7 +21,7 @@ On a new Raspberry Pi 5 with Raspberry Pi OS (64-bit, desktop), one line sets up
 curl -fsSL https://github.com/monster-puppet/raus/releases/latest/download/install.sh | bash
 ```
 
-`START_HERE.txt` explains the rest, and `API.md` how to connect your own program.
+`START_HERE.txt` explains the rest, `API.md` how to connect your own program, and `DATA.md` the data that the machine can collect about its batches.
 
 ## What is where
 
@@ -36,7 +36,7 @@ curl -fsSL https://github.com/monster-puppet/raus/releases/latest/download/insta
 | `pi/system/` | Wi-Fi, switching off, the screen |
 | `pico/` | Raspberry Pi Pico: valves, trays, air pressure, safety limits |
 | `tests/` | the tests. `python tests/run.py` runs them all |
-| `tools/` | making the package, and sending this folder straight to a machine |
+| `tools/` | making the package, sending this folder straight to a machine, and sorting a collected batch again (`replay.py`) |
 | `example_service/` | a small service that a machine can connect to |
 
 ## Releases

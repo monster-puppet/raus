@@ -10,6 +10,7 @@ import time
 from sorter import calibrate, questions
 from sorter.beans import Guard, Teach
 from sorter.core import Sorter
+from where import version
 
 LESSON_BEANS = (100, 600)              # so many beans a lesson needs at least, and at most
 LESSON_RATE = 20.0                     # beans per second while photos are taken: slowly, one by one
@@ -26,6 +27,7 @@ def sort(control):
     control.sorter = sorter = Sorter(machine, cal)
     _save_photos(control, machine, sorter)
     control.started = time.time()
+    collector = _collect(control, machine, sorter)
     guard = Guard(cal['colour'])
     guard.done = guard.done or control.force
     done = False
@@ -33,6 +35,8 @@ def sort(control):
     def tick(now):
         nonlocal done
         sorter.flow(now)
+        if collector:
+            collector.tick(now)
         done = done or sorter.finished(now)
         odd = guard.look(sorter.first_colours)
         if odd:
@@ -50,6 +54,29 @@ def _wrong_beans(control, looks, colour):
     other = control.profiles.get(fitting)
     control.wrong = dict(looks=looks, suggest=fitting)
     raise calibrate.Problem(f'These beans look {looks} than “{name}”.' + (f" They look like “{other['name']}”." if other else ''))
+
+
+def _collect(control, machine, sorter):
+    """Data for working on the machine, if the owner has switched that on: everything about every bean."""
+    if not control.prefs['collect']:
+        return None
+    try:
+        from sorter import core, machine as real
+        from sorter.collect import Collector
+        if not control.collected.make_room():
+            control.say('No data is collected: the disk is full.')
+            return None
+        about = dict(
+            batch=control.batch_id, name=control.batch, by=control.by, profile=control.profile_now, version=version(),
+            virtual=control.virtual, started=control.started, clock_at_start=sorter.started, calibration=control.cal_now,
+            pictures_per_second=real.FRAME_RATE, picture_size=real.PICTURE_SIZE, jets_at=core.S_JET,
+            sorter=dict(margin=sorter.MARGIN, decide_before=sorter.DECIDE_BEFORE, both_valves_within=sorter.BOTH_VALVES_WITHIN))
+        control.collector = collector = Collector(control.collected.path(control.batch_id), about, machine)
+        collector.watch(sorter)
+        return collector
+    except Exception as error:                             # sorting is more important
+        control.say(f'No data is collected: {error}')
+        return None
 
 
 def _save_photos(control, machine, sorter):

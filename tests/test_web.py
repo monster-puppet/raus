@@ -4,6 +4,7 @@ Runs on any PC: python tests/test_web.py
 """
 import base64
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -14,7 +15,9 @@ import time
 import types
 import urllib.error
 import urllib.request
+import zipfile
 
+import cv2
 import numpy as np
 
 DATA = tempfile.mkdtemp(prefix='raus_web_')
@@ -131,9 +134,12 @@ sys.modules['picamera2'] = types.SimpleNamespace(Picamera2=Camera)
 sys.modules['libcamera'] = types.SimpleNamespace(controls=types.SimpleNamespace(AfModeEnum=types.SimpleNamespace(Manual=0)))
 
 import sorter.machine as machine
+from control import collected
+from control.collected import Collected
 from control.control import Control
 from control.records import Records
 from control.server import serve
+from sorter import collect, replay
 from sorter.beans import OWN
 
 machine.glob.glob = lambda pattern: ['TEST'] if 'ACM' in pattern else []
@@ -284,7 +290,80 @@ other.keep(dict(batch, name='Now', timing=tight))
 rows = other.history(control.profiles)
 ok('History passes the timing readout on, and a batch from before version 2.1.0 looks as it always did',
    [row['name'] for row in rows] == ['Now', 'Before'] and rows[0].get('timing') == tight
-   and set(rows[1]) == {'start', 'name', 'beans', 'quakers', 'seconds', 'finished', 'profile'}, rows)
+   and set(rows[1]) == {'start', 'name', 'beans', 'quakers', 'seconds', 'finished', 'profile', 'batch'}, rows)
+
+# ---- data for working on the machine: only when the owner has switched it on
+ok('a machine collects no data unless it is told to', control.prefs['collect'] is False and not os.path.exists(control.collected.folder)
+   and control.collected.show()['batches'] == 0 and control.history() == control.records.history(control.profiles))
+control.prefer(dict(collect=True))
+first_burst, collect.FIRST_BURST = collect.FIRST_BURST, 0.4
+control.start('sort', batch='With data', id='data1')
+until(lambda: control.collector and control.collector.counts['bursts'], 20)
+time.sleep(0.7)
+control.stop()
+ok('closed', free())
+collect.FIRST_BURST = first_burst
+folder = os.path.join(DATA, 'collected', 'data1')
+read = lambda name: json.load(open(os.path.join(folder, name), encoding='utf-8'))
+ok('switched on, a batch leaves a folder that says what it was sorted with',
+   os.path.isdir(folder) and read('about.json')['calibration'] == json.loads(json.dumps(control.cal_now))
+   and read('about.json')['calibration']['colour'] and read('about.json')['name'] == 'With data'
+   and read('about.json')['profile'] == dict(id='test', name=control.profile_now['name'])
+   and (read('about.json')['pictures_per_second'], read('about.json')['picture_size']) == (120, [768, 432]), os.listdir(DATA))
+summary = read('summary.json')
+print('    collected:', {key: value for key, value in summary.items() if key != 'outcome'})
+pictures = list(replay.lines(folder, 'pictures.jsonl'))
+ok('every picture that the sorter got is in it, with both times',
+   summary['pictures'] == len(pictures) > 60 and summary['missed'] == 0 and {picture[0] for picture in pictures} == {'A', 'B'}
+   and all(isinstance(picture[1], float) and isinstance(picture[2], float) and picture[3] == [] for picture in pictures), (summary, pictures[:2]))
+ok('and how the batch ended, as History and the apps get it',
+   dict(summary['outcome'], n=control.records.all()[-1]['n']) == control.records.all()[-1] and summary['outcome']['name'] == 'With data'
+   and summary['outcome']['outcome'] == 'stopped' and summary['bytes'] > 10000, summary)
+bursts = list(replay.lines(folder, 'bursts.jsonl'))
+whole = cv2.imread(os.path.join(folder, 'bursts', bursts[0]['file'])) if bursts else None
+ok('a burst holds whole pictures of both cameras exactly as they were taken',
+   bursts and {burst['camera'] for burst in bursts} == {'A', 'B'} and len(bursts) <= 48
+   and whole is not None and whole.shape == (432, 768, 3) and int(whole.min()) == int(whole.max()) == 12, len(bursts))
+empty, masked = (cv2.imread(os.path.join(folder, name + '_A.png'), cv2.IMREAD_UNCHANGED) for name in ('empty', 'masked'))
+ok('what each camera took for the empty machine is kept too',
+   empty is not None and empty.shape == (432, 768, 3) and int(empty.max()) == 12 + 14
+   and masked is not None and masked.shape == (432, 768) and int(masked.min()) == 255 and os.path.exists(os.path.join(folder, 'masked_B.png')))
+readings = list(replay.lines(folder, 'readings.jsonl'))
+ok('and the readings of the Pico: pressure, pump, puffs that came too late',
+   readings and readings[-1]['pico'] == [2.0, 1.0, 5.0, 0.0] and readings[-1]['lost'][1] == 0 and readings[-1]['good'] == 0, readings[-1:])
+rows = control.history()
+ok('History knows which batches have data', control.collected.about('data1') == dict(mb=round(summary['bytes'] / 1e6, 1), beans=0, checked=None)
+   and control.collected.about('nothing') is None and control.collected.about('../collected') is None
+   and all('data' not in row for row in rows), rows[:1])
+
+# the oldest batches make room, and only as many as needed
+store = Collected(os.path.join(DATA, 'room'))
+for age, name in enumerate(('newest', 'middle', 'oldest')):
+    os.makedirs(os.path.join(store.folder, name))
+    with open(os.path.join(store.folder, name, 'pictures.jsonl'), 'w') as f:
+        f.write('x' * 1000)
+    os.utime(os.path.join(store.folder, name), (time.time() - 1000 * age, time.time() - 1000 * age))
+free_mb = collected.free_mb
+collected.free_mb = lambda folder: 1700.0 - 150 * len(os.listdir(store.folder))       # every batch takes 150 MB of a small disk
+ok('the batches are known oldest first, with their size', store.batches() == ['oldest', 'middle', 'newest'] and store.size('oldest') == 1000
+   and store.show() == dict(batches=3, mb=0.0, free_mb=1250))
+ok('before a batch the oldest ones are deleted until there is room, and no more', store.make_room() and store.batches() == ['newest'])
+collected.free_mb = lambda folder: 900.0
+ok('and if that is not enough, nothing is collected, and the batch that runs is left alone',
+   not store.make_room(busy='newest') and store.batches() == ['newest'])
+control.collected.make_room = lambda busy=None: False
+control.start('sort', id='noroom')
+ok('a full disk: the batch runs without collecting, and says so',
+   until(lambda: control.state == 'running' and 'No data is collected: the disk is full.' in control.lines, 20) and control.collector is None,
+   control.lines)
+control.stop()
+ok('closed', free() and not os.path.exists(os.path.join(DATA, 'collected', 'noroom')))
+del control.collected.make_room
+collected.free_mb = free_mb
+ok('a batch with a name that is no folder name sorts without data', control.start('sort', id='../outside') is None
+   and until(lambda: control.state == 'running' and any('No data is collected' in line for line in control.lines), 20), control.lines)
+control.stop()
+ok('closed', free() and os.listdir(os.path.join(DATA, 'collected')) == ['data1'])
 
 # ---- wishes that are refused
 state_before = control.state
@@ -348,7 +427,8 @@ ok('a wish that makes no sense', ask('/trays', dict(v=[1, 2]))[0] == 400 and ask
 status, _, body = ask('/start', dict(job='sort', profile='nothing'))
 ok('why a job does not start', json.loads(body) == dict(error='This bean profile does not exist.', code='unknown_profile', batch=None), body)
 status, _, body = ask('/results?after=3')
-ok('results for the connected apps', [result['n'] for result in json.loads(body)] == [4, 5, 6], body)
+ok('results for the connected apps', [result['n'] for result in json.loads(body)] == list(range(4, len(control.records.all()) + 1))
+   and len(json.loads(body)) >= 3, body)
 ok('history for the page', ask('/history')[0] == 200 and isinstance(json.loads(ask('/history')[2]), list))
 ok('no photos without a lesson', ask('/teach')[0] == 404 and ask('/teach/0')[0] == 404 and ask('/removed/00001A')[0] == 404
    and json.loads(ask('/removed')[2]) == [])
@@ -395,8 +475,41 @@ ok('start over the page', status == 200 and answer['error'] is None and answer['
 ok('runs', until(lambda: json.loads(ask('/state')[2])['state'] == 'running'))
 ask('/stop', {})
 ok('stop over the page', free())
-ok('prefs are kept', json.loads(ask('/prefs', dict(standby=30))[2]) == dict(error=None) and json.loads(ask('/state')[2])['prefs'] == dict(standby=30)
-   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30))
+ok('prefs are kept', json.loads(ask('/prefs', dict(standby=30))[2]) == dict(error=None)
+   and json.loads(ask('/state')[2])['prefs'] == dict(standby=30, collect=True)
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=True))
+
+# the collected data over the page
+kept = json.loads(ask('/collected')[2])
+ok('Settings can ask how much data is kept', kept['batches'] == len(os.listdir(os.path.join(DATA, 'collected'))) == 2 and kept['mb'] > 0
+   and kept['free_mb'] > 0, kept)
+status, headers, body = ask('/collected/data1.zip')
+packed = zipfile.ZipFile(io.BytesIO(body)) if status == 200 else None
+ok('a batch comes as one zip file with everything in it',
+   packed and headers['Content-Type'] == 'application/zip' and headers['Content-Disposition'] == 'attachment; filename="raus_data1.zip"'
+   and packed.testzip() is None and {'data1/about.json', 'data1/pictures.jsonl', 'data1/summary.json', 'data1/empty_A.png'} <= set(packed.namelist())
+   and packed.read('data1/pictures.jsonl') == open(os.path.join(folder, 'pictures.jsonl'), 'rb').read()
+   and sum(name.startswith('data1/bursts/') for name in packed.namelist()) == len(bursts), status)
+ok('only a batch that has data, and nothing else of the disk',
+   [ask(path)[0] for path in ('/collected/nothing.zip', '/collected/..zip', '/collected/%2e%2e.zip', '/collected/data1', '/collected/.zip',
+                              '/collected/data1/about.json', '/collected/../prefs.json.zip')] == [404] * 7)
+ok('the page server still answers after a download', ask('/state')[0] == 200)
+ok('what was counted by hand in the two boxes is kept with the batch',
+   json.loads(ask('/checked', dict(batch='data1', kept=[100, 2], out=[60, 5]))[2]) == dict(error=None)
+   and {key: read('checked.json')[key] for key in ('kept', 'out')} == dict(kept=[100, 2], out=[60, 5])
+   and control.collected.about('data1')['checked'] == dict(kept=[100, 2], out=[60, 5]))
+ok('a count that cannot be right is refused, and the old one stays',
+   all(json.loads(ask('/checked', wish)[2])['error'] for wish in (
+       dict(batch='data1', kept=[10, 11], out=[1, 0]), dict(batch='data1', kept=[10, 1]), dict(batch='data1', kept=[-1, 0], out=[1, 0]),
+       dict(batch='data1', kept='10', out=[1, 0]), dict(batch='data1', kept=[1.5, 0], out=[1, 0]), dict(batch='data1', kept=[True, 0], out=[1, 0]),
+       dict(batch='nothing', kept=[1, 0], out=[1, 0]), dict(batch='../collected/data1', kept=[1, 0], out=[1, 0]), dict()))
+   and read('checked.json')['kept'] == [100, 2])
+ok('collecting can be switched off again', ask('/prefs', dict(collect=False))[0] == 200 and control.prefs == dict(standby=30, collect=False)
+   and ask('/prefs', dict(collect='yes'))[0] == 200 and control.prefs['collect'] is False
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=False) and Control().prefs == dict(standby=30, collect=False))
+ok('deleting needs the right word', ask('/collected', dict(delete='some'))[0] == 404 and ask('/collected', {})[0] == 404 and os.path.isdir(folder))
+ok('all collected data can be deleted', json.loads(ask('/collected', dict(delete='all'))[2]) == dict(error=None) and not os.path.exists(folder)
+   and json.loads(ask('/collected')[2])['batches'] == 0 and ask('/collected/data1.zip')[0] == 404)
 ok('setup step is kept', ask('/setup', dict(step=3))[0] == 200 and json.load(open(os.path.join(DATA, 'setup.json'))) == dict(step=3)
    and Control().step == 3)
 ask('/setup', dict(step=None))

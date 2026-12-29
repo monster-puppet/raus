@@ -7,7 +7,7 @@ import { loadHistory } from './history.js';
 import { startKeyboard } from './keyboard.js';
 import { busy, machine, poll, pollLink, redraw } from './machine.js';
 import { drawLeaving, rest, sheet, startPower } from './power.js';
-import { chooseLook, drawCalibrateButton, drawCalibration, drawMenu, drawSliders, drawTrayButton, makeSliders, startSettings } from './settings.js';
+import { chooseLook, drawCalibrateButton, drawCalibration, drawMenu, drawSliders, drawTrayButton, loadCollected, makeSliders, startSettings } from './settings.js';
 import { drawSetup, startSetup } from './setup.js';
 import { drawChoice, drawNext, drawNoContact, drawNumbers, drawStage, drawWarnings, startSorting } from './sorting.js';
 import { feed, startStream } from './stream.js';
@@ -58,7 +58,10 @@ redraw.connections = () => {
 // more to do when a tab opens
 onShow.hist = loadHistory;
 onShow.con = pollLink;
-onShow.mach = pollNet;
+onShow.mach = () => {
+  pollNet();
+  loadCollected();
+};
 
 startTabs();
 addEventListener('popstate', event => {

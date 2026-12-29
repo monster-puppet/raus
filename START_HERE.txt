@@ -6,6 +6,7 @@ pico/             runs on the Raspberry Pi Pico: puffs, trays, air pressure, saf
 tests/            the tests: python3 tests/run.py runs them all, on a PC or on the Pi
 install.sh        sets up a new Raspberry Pi and its Pico
 API.md            for programmers: how another program or website connects to the machine
+DATA.md           for programmers: the data that the machine can collect about its batches
 example_service/  a small example of such a program
 Both boards share one version number, in the file VERSION. Newest version: https://github.com/monster-puppet/raus
 
@@ -49,6 +50,12 @@ THE CONTROL PAGE opens by itself on the touchscreen, full screen.
    the program decided with them, how much time was left then, how many beans had to be decided in a hurry (before both
    cameras had seen them often enough), pictures that were skipped and puffs that came too late. The least time left
    should stay above 0, and nothing should be skipped or too late.
+
+   Data for working on the machine: Settings > Data > On. From then on every batch keeps what the cameras saw of every
+   bean, a photo of every bean, the air pressure and short bursts of whole camera pictures. Nothing is sent anywhere.
+   History then has a line "Data" for such a batch: "Download" (in a browser, not on the touchscreen) fetches it as one
+   file, and "Count by hand" takes what you counted in the two boxes. That count is the only way to know how right the
+   machine was. When the disk gets full, the oldest batches are deleted. DATA.md describes the files.
 
    Started from a phone or a service: the touchscreen counts down 5 seconds first, with a Stop button.
    Queue: the next batch waits until somebody taps Next. Empty the boxes and fill the hopper first.

@@ -9,6 +9,7 @@ import asyncio
 import base64
 import concurrent.futures
 import datetime
+import io
 import json
 import os
 import secrets
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 import aiohttp
 from cryptography import x509
@@ -678,6 +680,41 @@ async def main():
         now = (await state())[1]
         ok('phone starts with a countdown', now['state'] == 'countdown' and now['by'] == 'My phone', now['state'])
         await ask('POST', HOME + '/stop', {}, headers=phone)
+
+        # ---- the data that was collected for working on the machine
+        os.makedirs(os.path.join(DATA, 'collected', 'b_hand', 'bursts'))
+        large = os.urandom(3000000)
+        with open(os.path.join(DATA, 'collected', 'b_hand', 'bursts', '001A00.png'), 'wb') as f:
+            f.write(large)
+        with open(os.path.join(DATA, 'collected', 'b_hand', 'about.json'), 'w') as f:
+            f.write('{}')
+        kept = await ask('GET', HOME + '/collected', headers=phone)
+        ok('a phone sees how much data is kept', kept[0] == 200 and kept[1]['batches'] == 1 and kept[1]['mb'] == 3.0, kept)
+        status, headers, content = await fetch(HOME + '/collected/b_hand.zip', Cookie=phone['Cookie'])
+        packed = zipfile.ZipFile(io.BytesIO(content)) if status == 200 else None
+        ok('and downloads a batch as one file, however large',
+           packed and packed.testzip() is None and packed.read('b_hand/bursts/001A00.png') == large and packed.read('b_hand/about.json') == b'{}'
+           and headers['Content-Type'] == 'application/zip' and headers['Content-Disposition'] == 'attachment; filename="raus_b_hand.zip"'
+           and headers['X-Content-Type-Options'] == 'nosniff' and headers['Cache-Control'] == 'no-store', (status, dict(headers)))
+        ok('nobody else gets it, and a phone gets nothing else this way',
+           (await fetch(HOME + '/collected/b_hand.zip'))[0] == 401 and (await fetch(HOME + '/collected/b_hand.zip', Authorization=reader['Authorization']))[0] == 401
+           and (await ask('GET', HOME + '/collected', headers=reader))[0] == 401
+           and (await fetch(HOME + '/collected/nothing.zip', Cookie=phone['Cookie']))[0] == 404
+           and (await fetch(HOME + '/collected/b_hand/about.json', Cookie=phone['Cookie']))[0] == 404
+           and (await fetch(HOME + '/collected/..%2Fprefs.zip', Cookie=phone['Cookie']))[0] == 404)
+        counted = await ask('POST', HOME + '/checked', dict(batch='b_hand', kept=[50, 1], out=[20, 3]), headers=phone)
+        with open(os.path.join(DATA, 'collected', 'b_hand', 'checked.json')) as f:
+            written = json.load(f)
+        ok('a phone can type in what was counted by hand', counted == (200, dict(error=None)) and (written['kept'], written['out']) == ([50, 1], [20, 3]), counted)
+        ok('and switch the collecting on and off', (await ask('POST', HOME + '/prefs', dict(collect=True), headers=phone))[0] == 200
+           and (await state())[1]['prefs']['collect'] is True
+           and (await ask('POST', HOME + '/prefs', dict(collect=False), headers=phone))[0] == 200 and (await state())[1]['prefs']['collect'] is False)
+        ok('the apps of version 1 of the API hear nothing of it',
+           (await ask('GET', HOME + '/v1/collected', headers=reader))[0] == 404
+           and (await ask('GET', HOME + '/v1/status', headers=reader))[0] == 200 and 'collect' not in json.dumps((await ask('GET', HOME + '/v1/status', headers=reader))[1]))
+        deleted = await ask('POST', HOME + '/collected', dict(delete='all'), headers=phone)
+        ok('and delete it all', deleted == (200, dict(error=None)) and not os.path.exists(os.path.join(DATA, 'collected', 'b_hand')), deleted)
+
         answer = await ask('GET', LOCAL + '/state', headers={'Host': 'evil.example'})
         ok('touchscreen address refuses other names', answer[0] == 403)
         answer = await ask('GET', INNER + '/link/state', headers={'Origin': 'http://evil.example'})

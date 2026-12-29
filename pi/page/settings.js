@@ -1,6 +1,6 @@
 // The tab Settings: the tiles of the menu, and behind them the pages for calibration,
 // air pressure, trays and the screen. Wi-Fi and firmware have their own files.
-import { $, attribute, icon, make, setOnce } from './dom.js';
+import { $, attribute, icon, make, megabytes, number, setOnce, sure } from './dom.js';
 import { busy, handsOff, link, machine, post, touch } from './machine.js';
 import { slider } from './slider.js';
 import { SETTINGS, show } from './tabs.js';
@@ -77,6 +77,25 @@ export function startSettings() {
     $('stby').append(button);
   }
 
+  for (const [on, words] of [[false, 'Off'], [true, 'On']]) {
+    const button = make('button', {
+      textContent: words,
+      onclick: async () => {
+        touch();
+        showCollect(on);
+        await post('/prefs', { collect: on });
+        loadCollected();
+      },
+    });
+    button.dataset.v = on;
+    button.setAttribute('role', 'radio');
+    $('coll').append(button);
+  }
+  sure($('colld'), async () => {
+    await post('/collected', { delete: 'all' });
+    loadCollected();
+  });
+
   $('tray').onclick = () => post(machine.job == 'trays' && busy() ? '/stop' : '/start', { job: 'trays' });
   $('calall').onclick = () => post('/start', { job: 'calibrate' });
 }
@@ -95,6 +114,25 @@ function showStandby(minutes) {
   const named = STANDBY.find(entry => entry[0] == minutes) || [0, minutes + ' minutes'];
   const standby = minutes ? 'standby after ' + named[1] : 'no standby';
   writeTile('scr', LOOKS[document.documentElement.dataset.look] + ', ' + standby);
+}
+
+function showCollect(on) {
+  for (const button of $('coll').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
+}
+
+// How much data is kept, and how much room is left. Asked when Settings opens and after every change.
+export async function loadCollected() {
+  let kept = null;
+  try {
+    kept = await (await fetch('/collected')).json();
+  } catch (e) {
+    // no answer: the line stays as it is
+  }
+  if (!kept || kept.error) return;
+  const batches = kept.batches == 1 ? '1 batch' : number(kept.batches) + ' batches';
+  const room = kept.free_mb == null ? '' : ' ' + (kept.free_mb / 1000).toFixed(1) + '\u00a0GB are free.';
+  $('colln').textContent = (kept.batches ? batches + ' kept, ' + megabytes(kept.mb) + '.' : 'Nothing is kept yet.') + room;
+  $('colld').hidden = !kept.batches;
 }
 
 // The small line of a tile, and the orange dot that says: look here.
@@ -120,7 +158,11 @@ export function drawMenu() {
   const update = link && link.update;
   const found = update && update.found;
   writeTile('soft', found ? 'Version ' + found.version + ' is ready' : 'Version ' + m.version, found);
-  if (handsOff()) showStandby(m.prefs.standby);
+  writeTile('data', m.prefs.collect ? 'Collecting every batch' : 'Off');
+  if (handsOff()) {
+    showStandby(m.prefs.standby);
+    showCollect(m.prefs.collect);
+  }
 }
 
 // The sliders are made once, with the limits that the machine names.
