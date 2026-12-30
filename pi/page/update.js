@@ -43,7 +43,7 @@ function words(update) {
   if (update.itself) return 'Installed by itself ' + ago(update.itself) + '.' + (update.checked ? ' Checked ' + ago(update.checked) + '.' : '');
   if (update.note) return update.note + (update.checked ? ' Checked ' + ago(update.checked) + '.' : '');
   if (update.checked) return 'Up to date. Checked ' + ago(update.checked) + '.';
-  return 'Looks for updates every hour.';
+  return 'Looks for updates by itself.';
 }
 
 // update: what the connection program knows about versions.

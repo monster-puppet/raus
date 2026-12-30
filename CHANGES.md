@@ -1,5 +1,9 @@
 # Changes
 
+## 2.6.1
+- New versions are found within about a minute
+- The choice in Settings > Firmware is now called Automatic updates
+
 ## 2.6.0
 - New: Settings > Firmware > Install new versions by themselves. Switched on, the machine installs every new version without asking, when nobody has used it for five minutes and nothing is running. A version that did not work is not tried again. It is off unless you switch it on
 - The machine looks for a new version sooner after the start, and again after five minutes if GitHub could not be reached

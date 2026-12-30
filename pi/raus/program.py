@@ -56,7 +56,7 @@ class Program:
         self.links.begin()
         jobs = [asyncio.create_task(self.api.watch.run())]
         if self.update.able:
-            jobs.append(asyncio.create_task(self.update.hourly()))
+            jobs.append(asyncio.create_task(self.update.watch()))
             jobs.append(asyncio.create_task(self.update.by_itself()))
         print(f'Connections: https://localhost:{HTTPS}', flush=True)
         try:

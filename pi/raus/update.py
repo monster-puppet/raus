@@ -22,6 +22,7 @@ KEY = 'SQUh96f4JXfTqARLcpVtBQX+5gLqG+wBf89BaVAcK80='
 HOME = 'https://github.com/monster-puppet/raus/releases/latest/download/'
 TOP = os.path.dirname(where.HERE)                          # the folder of the whole software
 QUIET = 300                                                # seconds without anybody using the machine before it installs by itself
+EVERY = 60                                                 # seconds between two looks for a new version
 UNREACHABLE = 'GitHub could not be reached.'
 MOST = 50_000_000                                          # bytes: no release is bigger than this
 
@@ -64,8 +65,11 @@ class Update:
         self.key = os.environ.get('RAUS_UPDATE_KEY', KEY) if test else KEY
         self.test = test and self.home != HOME
         self.quiet = float(os.environ.get('RAUS_QUIET', QUIET)) if test else QUIET
+        self.every = float(os.environ.get('RAUS_EVERY', EVERY)) if test else EVERY
         self.gate = None                                   # where phones and apps ask to be let in: program.py puts it here
-        self.tried = None                                  # the version that could not be fetched or unpacked: not again before the next look
+        self.tried = None                                  # the version that could not be fetched or unpacked: not again within the hour
+        self.tried_at = 0.0
+        self.checked = self.db.get('checked')              # when it last looked. Kept here, so that the disk is not written every minute
         self.lock = asyncio.Lock()
         self.work = None
         self.error = None
@@ -89,7 +93,7 @@ class Update:
                          failed=found['version'] in (state.get('failed') or []))
         itself = self.db.get('by_itself') or {}            # the version that was installed without asking, and when
         return dict(version=self.version, auto=self.db.get('auto_update') is True,
-                    itself=itself.get('at') if itself.get('version') == self.version else None, found=found, checked=self.db.get('checked'), work=self.work, error=self.error,
+                    itself=itself.get('at') if itself.get('version') == self.version else None, found=found, checked=self.checked, work=self.work, error=self.error,
                     note=state.get('note'), trial=bool(state.get('trial')), able=self.able)
 
     async def fetch(self, url, most):
@@ -121,7 +125,8 @@ class Update:
             except No as no:
                 nothing_yet = no.code == 'none'
                 self.error = None if nothing_yet else no.text
-                self.db.set('checked', time.time() if nothing_yet else self.db.get('checked'))
+                if nothing_yet:
+                    self._looked()
             except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
                 self.error = UNREACHABLE
             finally:
@@ -142,20 +147,37 @@ class Update:
         launcher = self.launcher
         if not launcher or not launcher.OK.fullmatch(version) or found['file'] != f'raus-{version}.zip' or not 0 < found['size'] <= MOST:
             raise No(502, 'no_update', 'The update is damaged.')
-        self.db.set('checked', time.time())
-        self.found = found if self.newer(version) else None
-        self.db.set('update', self.found)
+        self._looked()
+        found = found if self.newer(version) else None
+        if found != self.found:
+            self.found = found
+            self.db.set('update', found)
 
-    async def hourly(self):
-        """Looks about once an hour, the first time a little while after the start."""
+    def _looked(self):
+        self.checked = time.time()
+        if self.checked - (self.db.get('checked') or 0) > 3600:
+            self.db.set('checked', self.checked)
+
+    async def watch(self):
+        """Looks once a minute, the first time a little while after the start. Never while the machine works.
+
+        Nobody asked for this look: the page does not show it, and a look that did not work is simply
+        tried again. The page Firmware looks by itself when it opens, and that one says what is wrong.
+        """
         await asyncio.sleep(random.uniform(15, 45))
         while True:
-            try:
-                await self.check()
-            except No:
-                pass
-            wait = 300 if self.error == UNREACHABLE else 3600                  # after the start the Wi-Fi may need a while
-            await asyncio.sleep(wait * random.uniform(0.9, 1.1))
+            if time.time() - self.tried_at > 3600:
+                self.tried = None
+            if not self.lock.locked() and not self.api.busy():
+                try:
+                    await self._check()
+                    if self.error == UNREACHABLE:
+                        self.error = None
+                except (No, aiohttp.ClientError, asyncio.TimeoutError, OSError):
+                    pass
+                except Exception as error:
+                    print('looking for updates:', type(error).__name__, error, flush=True)
+            await asyncio.sleep(self.every * random.uniform(0.9, 1.1))
 
     # ---- without asking
     def let(self, on):
@@ -254,5 +276,5 @@ class Update:
                 print('update:', type(error).__name__, error, flush=True)
             finally:
                 if self.error:
-                    self.tried = found['version']
+                    self.tried, self.tried_at = found['version'], time.time()
                 self.work = None

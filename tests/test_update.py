@@ -42,7 +42,7 @@ def public_of(key):
 
 OUR_KEY = ed25519.Ed25519PrivateKey.generate()
 ENV = dict(os.environ, RAUS_DATA=os.path.join(WORK, 'data'), RAUS_PORTS=','.join(map(str, PORTS)),
-           RAUS_UPDATE_URL=f'http://127.0.0.1:{GITHUB_PORT}/', RAUS_UPDATE_KEY=public_of(OUR_KEY), RAUS_WAIT='25', RAUS_CALM='4', RAUS_QUIET='4')
+           RAUS_UPDATE_URL=f'http://127.0.0.1:{GITHUB_PORT}/', RAUS_UPDATE_KEY=public_of(OUR_KEY), RAUS_WAIT='25', RAUS_CALM='4', RAUS_QUIET='4', RAUS_EVERY='15')
 
 
 def ask(path, wish=None):
@@ -248,6 +248,9 @@ try:
     release('9.5.0')
     ask('/link/check', {})
     ok('but the next one is', until(lambda: running_version() == '9.5.0', 40, 0.3))
+    until(lambda: update() and not update()['trial'], 40, 0.3)
+    release('9.6.0')
+    ok('a new version is found and installed without anybody asking', until(lambda: running_version() == '9.6.0', 90, 0.3), update())
 
     # ---- the launcher itself
     sys.path.insert(0, MACHINE)
