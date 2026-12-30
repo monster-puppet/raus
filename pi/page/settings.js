@@ -96,6 +96,24 @@ export function startSettings() {
     loadCollected();
   });
 
+  for (const [on, words] of [[false, 'Off'], [true, 'On']]) {
+    const button = make('button', {
+      textContent: words,
+      onclick: () => {
+        touch();
+        showLight(on);
+        post('/test', { do: 'light', on });
+      },
+    });
+    button.dataset.v = on;
+    button.setAttribute('role', 'radio');
+    $('tlight').append(button);
+  }
+  for (const n of [1, 2, 3, 4]) {
+    $('tvalves').append(make('button', { textContent: 'Valve ' + n, onclick: () => post('/test', { do: 'valve', n }) }));
+  }
+  $('tpump').onclick = () => post('/test', { do: 'pump' });
+
   $('tray').onclick = () => post(machine.job == 'trays' && busy() ? '/stop' : '/start', { job: 'trays' });
   $('calall').onclick = () => post('/start', { job: 'calibrate' });
 }
@@ -118,6 +136,10 @@ function showStandby(minutes) {
 
 function showCollect(on) {
   for (const button of $('coll').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
+}
+
+function showLight(on) {
+  for (const button of $('tlight').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
 }
 
 // How much data is kept, and how much room is left. Asked when Settings opens and after every change.
@@ -153,6 +175,11 @@ export function drawMenu() {
   writeTile('cal', calibration, !m.ready || m.retime);
   writeTile('air', m.set.pressure.toFixed(1) + ' bar');
   writeTile('trays', m.job == 'trays' && busy() ? 'Running now' : 'Test and fine-tune');
+  const testing = m.job == 'test' && busy();
+  writeTile('test', m.light ? 'The light is on' : 'Light, valves, compressor');
+  for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && !testing;
+  const air = testing && m.bar != null ? 'Now ' + m.bar.toFixed(1) + ' bar.' : '';
+  if ($('tbar').textContent != air) $('tbar').textContent = air;
   const now = network && network.now;
   writeTile('wifi', !now ? '' : now.ssid ? now.ssid : now.wired ? 'Connected by cable' : 'Not connected');
   const update = link && link.update;
@@ -162,6 +189,7 @@ export function drawMenu() {
   if (handsOff()) {
     showStandby(m.prefs.standby);
     showCollect(m.prefs.collect);
+    showLight(m.light);
   }
 }
 

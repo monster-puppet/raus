@@ -14,6 +14,10 @@ from where import version
 
 LESSON_BEANS = (100, 600)              # so many beans a lesson needs at least, and at most
 LESSON_RATE = 20.0                     # beans per second while photos are taken: slowly, one by one
+LIGHT_AT_MOST = 15 * 60                # seconds after which the test of single parts ends, also with the light on
+TEST_PUFF = 0.05                       # seconds a valve opens when it is tested
+TEST_PUMP = 3.0                        # seconds the compressor runs when it is tested
+TEST_BAR = 1.0                         # and it stops earlier at this pressure
 ALMOST_BLACK = 40                      # brightness below which camera B is looking at an empty machine, not at white paper
 
 
@@ -166,6 +170,47 @@ def trays(control):
         time.sleep(0.1)
 
 
+def test(control):
+    """Single parts on their own, as the page Test asks for them. Needs no cameras.
+    It ends by itself: soon after the last part when the light is off, otherwise after LIGHT_AT_MOST."""
+    try:
+        machine = control.open_machine(control.cal, cameras=False)
+        light = False
+        pump_until = 0
+        quiet_since = began = time.time()
+        while not control.stop_wanted:
+            now = time.time()
+            if now - began > LIGHT_AT_MOST:
+                return
+            if control.light != light:
+                light = control.light
+                machine.pico.tell(f'L {int(light)}')
+                quiet_since = now
+            if control.tests:
+                part, number = control.tests.pop(0)
+                if part == 'valve':
+                    machine.fire(number - 1, machine.now() + 0.03, TEST_PUFF)
+                else:
+                    machine.pico.tell(f'P {TEST_BAR}')
+                    pump_until = now + TEST_PUMP
+                quiet_since = now
+            if pump_until and now > pump_until:
+                machine.pico.tell('P 0')
+                pump_until = 0
+                quiet_since = now
+            if machine.pico.error:
+                raise RuntimeError(machine.pico.error)
+            if not pump_until and now - quiet_since > 5:
+                with control.testing:                      # a wish that comes right now is not lost
+                    if not control.light and not light and not control.tests:
+                        control.tests = None
+                        return
+            time.sleep(0.05)
+    finally:
+        control.tests = None
+        control.light = False
+
+
 def check(control):
     """The first look at a new machine: are both boards, both cameras and the light there? Then it leaves the cameras on."""
     machine = control.open_machine(control.cal)
@@ -191,4 +236,4 @@ def check(control):
             pass
 
 
-JOBS = dict(sort=sort, calibrate=calibrate_machine, colour=colour, teach=teach, trays=trays, check=check)
+JOBS = dict(sort=sort, calibrate=calibrate_machine, colour=colour, teach=teach, trays=trays, test=test, check=check)

@@ -42,13 +42,19 @@ WHY = dict(
 
 
 class OnlyPico:
-    """For the tray test: a machine without cameras."""
+    """For the tray test and the test of single parts: a machine without cameras."""
 
     def __init__(self, pico):
         self.pico = pico
 
     def trays(self, hz1, power1, hz2, power2):
         self.pico.tell(f'V {hz1:.1f} {power1:.3f} {hz2:.1f} {power2:.3f}')
+
+    def fire(self, valve, on, length):
+        self.pico.tell(f'F {valve} {self.pico.us(on)} {int(length * 1e6)}')
+
+    def now(self):
+        return time.clock_gettime(time.CLOCK_BOOTTIME)     # the clock that the Pico is compared with
 
     def halt(self):
         self.pico.halt()
@@ -77,6 +83,9 @@ class Control:
         self.collected = Collected(os.path.join(self.folder, 'collected'))     # data for working on the machine, if prefs['collect']
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
         self.tray = [50.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
+        self.light = False                     # the light, as the page Test wants it
+        self.tests = None                      # what the page Test still wants to try. None: that job takes nothing more
+        self.testing = threading.Lock()
         self.leaving = None                    # 'off' or 'restart' while the Pi is being switched off
         self.lesson = None                     # the photos of the beans that are being taught
         self.resting_until = 0.0               # the compressor was too hot: no batch before this time
@@ -285,6 +294,33 @@ class Control:
         between = lambda value, low, high: min(high, max(low, value))
         self.tray = [between(hz1, 20, 90), between(power1, 0, 1), between(hz2, 20, 90), between(power2, 0, 1)]
 
+    def test(self, wish):
+        """One part on its own: the light, a puff of one valve, or the compressor for a moment.
+        The first wish starts the job. Returns None, or why not."""
+        what = wish.get('do')
+        if what == 'valve' and wish.get('n') in (1, 2, 3, 4):
+            step = ('valve', wish['n'])
+        elif what == 'light' and isinstance(wish.get('on'), bool):
+            step = ('light', wish['on'])
+        elif what == 'pump':
+            step = ('pump', None)
+        else:
+            raise ValueError('unknown part')
+        with self.testing:
+            if self.job != 'test' or not self.busy() or self.tests is None:
+                if self.job == 'test' and self.thread:
+                    self.thread.join(5)                    # the test before is just ending
+                self.tests = [] if what == 'light' else [step]
+                self.light = what == 'light' and step[1]
+                why_not = self.start('test')
+                if why_not:
+                    self.tests, self.light = None, False
+                    return WHY[why_not]
+            elif what == 'light':
+                self.light = step[1]
+            else:
+                self.tests.append(step)
+
     def prefer(self, wish):
         if 'standby' in wish:
             self.prefs['standby'] = int(min(240, max(0, float(wish['standby']))))
@@ -491,7 +527,7 @@ class Control:
             lines=self.lines[-30:], question=self.question, error=self.error, result=self.result,
             batch=self.batch, batch_id=self.batch_id, by=self.by,
             countdown=max(1, math.ceil(countdown_end - time.time())) if countdown_end and self.busy() else None,
-            resting=time.time() < self.resting_until, tray=self.tray, set={'pressure': cal['pressure']}, limits=LIMITS,
+            resting=time.time() < self.resting_until, tray=self.tray, light=self.light, set={'pressure': cal['pressure']}, limits=LIMITS,
             cams=bool(getattr(machine or self.eye.machine, 'last', None)), eye=self.eye.error)
         sorter = self.sorter
         if sorter:

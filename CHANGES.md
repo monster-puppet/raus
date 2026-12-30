@@ -1,5 +1,8 @@
 # Changes
 
+## 2.4.0
+- New: Settings > Test parts. Switches the light on and off, opens each valve once and runs the compressor for 3 seconds. It works without cameras and before the machine is calibrated
+
 ## 2.3.0
 - Settings > Wi-Fi shows the address of the machine in your network. So does the Wi-Fi screen of the guided setup
 - Touchscreen: the tabs at the top are much larger and have icons, so they are easy to hit with a finger

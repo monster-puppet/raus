@@ -17,6 +17,7 @@ export const SETTINGS = {
   cal: ['Calibrate', 'aim'],
   air: ['Air pressure', 'wind'],
   trays: ['Trays', 'wave'],
+  test: ['Test parts', 'hand'],
   wifi: ['Wi-Fi', 'wifi_'],
   scr: ['Screen', 'moon'],
   soft: ['Firmware', 'down'],

@@ -17,7 +17,7 @@ from .control import WHY
 
 JOBS = ('sort', 'calibrate', 'colour', 'teach', 'trays', 'check')
 WISHES = ('stop', 'answer', 'settings', 'trays', 'profile', 'setup', 'power', 'prefs', 'screen', 'net', 'taught', 'choose', 'pretend',
-          'collected', 'checked')
+          'collected', 'checked', 'test')
 LONGEST_WISH = 4000                    # bytes
 PAGE_FILE = re.compile(r'[a-z0-9_-]+\.(css|js)')
 KINDS = dict(css='text/css; charset=utf-8', js='text/javascript; charset=utf-8')
@@ -231,6 +231,9 @@ class Page(BaseHTTPRequestHandler):
 
     def wish_trays(self, wish):
         self.control.set_trays(wish['v'])
+
+    def wish_test(self, wish):
+        return self.control.test(wish)
 
     def wish_profile(self, wish):
         return self.control.profile(wish)

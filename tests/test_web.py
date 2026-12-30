@@ -190,6 +190,27 @@ ok('tray sliders reach the Pico', until(lambda: 'V 55.0 0.400 52.0 0.700' in sen
 control.stop()
 ok('closed', free())
 
+# ---- single parts on their own
+sent.clear()
+ok('the light goes on, without cameras', control.test(dict(do='light', on=True)) is None and until(lambda: 'L 1' in sent) and open_now == ['pico'])
+ok('and the page hears it', control.show()['light'] is True and control.show()['job'] == 'test')
+ok('a valve puffs once', control.test(dict(do='valve', n=3)) is None and until(lambda: any(line[:4] == 'F 2 ' for line in sent)))
+ok('for 50 ms', [line.split()[3] for line in sent if line[0] == 'F'] == ['50000'], sent)
+control.test(dict(do='pump'))
+ok('the compressor starts and stops by itself', until(lambda: 'P 1.0' in sent) and until(lambda: 'P 0' in sent, 6))
+ok('nothing else starts meanwhile', control.start('trays') == 'busy')
+control.test(dict(do='light', on=False))
+ok('the light goes off, and the test ends by itself', until(lambda: 'L 0' in sent) and until(lambda: not control.busy(), 12) and control.state == 'idle')
+ok('closed', free())
+control.test(dict(do='light', on=True))
+until(lambda: control.state == 'running')
+control.stop()
+ok('Stop ends it too, and the light is off', free() and control.show()['light'] is False)
+control.start('trays')
+ok('no test while something else runs', control.test(dict(do='light', on=True)) == 'The machine is busy.' and not control.light)
+control.stop()
+free()
+
 # a second tap on Stop at the very moment the job ends
 ended, leave = threading.Event(), threading.Event()
 run = control._run
@@ -265,6 +286,8 @@ mute[0] = False
 machine.glob.glob = lambda pattern: []
 control.start('trays')
 ok('no Pico', free() and control.error)
+control.test(dict(do='light', on=True))
+ok('no Pico: the light does not claim to be on', free() and control.error and not control.light)
 print('   ', control.error)
 machine.glob.glob = lambda pattern: ['TEST'] if 'ACM' in pattern else []
 
@@ -423,6 +446,7 @@ ok('wishes are JSON', ask('/stop', {}, **{'Content-Type': 'text/plain'})[0] == 4
 ok('and short', ask('/stop', dict(x='y' * 5000))[0] in (413, 0))
 ok('unknown addresses', ask('/nothing')[0] == 404 and ask('/nothing', {})[0] == 404 and ask('/start', dict(job='dance'))[0] == 404
    and ask('/pretend', dict(roast='dark'))[0] == 404)
+ok('a test of a part that does not exist', ask('/test', dict(do='valve', n=5))[0] == 400 and ask('/test', dict(do='laser'))[0] == 400)
 ok('a wish that makes no sense', ask('/trays', dict(v=[1, 2]))[0] == 400 and ask('/results?after=x')[0] == 400)
 status, _, body = ask('/start', dict(job='sort', profile='nothing'))
 ok('why a job does not start', json.loads(body) == dict(error='This bean profile does not exist.', code='unknown_profile', batch=None), body)
