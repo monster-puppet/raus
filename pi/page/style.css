@@ -9,7 +9,8 @@
 
 :root {
   color-scheme: light;
-  --bg: #f6ebd2;
+  --cream: #f6ebd2;
+  --bg: var(--cream);
   --ink: #111;
   --dim: #5d5852;
   --line: #111;
@@ -21,12 +22,15 @@
   --night: #111;
   --box: #111;
   --b: #111;
-  --btx: #f6ebd2;
+  --btx: var(--cream);
 }
 
 /* The display of the machine shows light colours almost white, so there they are darker */
+[data-own] {
+  --cream: #e9d6b0;
+}
+
 [data-own][data-look=bright] {
-  --bg: #e9d6b0;
   --dim: #4f4a43;
   --thin: #c7b186;
   --soft: #dcc698;
@@ -36,16 +40,20 @@
 [data-look=dark] {
   color-scheme: dark;
   --bg: #4a3d32;
-  --ink: #f6ebd2;
+  --ink: var(--cream);
   --dim: #d3c7b4;
-  --line: #f6ebd2;
+  --line: var(--cream);
   --thin: #75634f;
   --soft: #5c4d3f;
   --ortx: #ffb491;
   --night: #1d1712;
   --box: #30271f;
-  --b: #f6ebd2;
+  --b: var(--cream);
   --btx: #111;
+}
+
+[data-own][data-look=dark] {
+  --dim: #cbb995;
 }
 
 /* ---- Basics */
@@ -360,7 +368,7 @@ section {
   border-radius: 14px;
   overflow: hidden;
   background: var(--night);
-  color: #f6ebd2;
+  color: var(--cream);
 }
 
 .stage canvas {
@@ -755,7 +763,7 @@ select.in {
 
 select.in option {
   color: #111;
-  background: #f6ebd2;
+  background: var(--cream);
 }
 
 #start {
@@ -1107,7 +1115,7 @@ input[type=range]::-moz-range-thumb {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #f6ebd2;
+  background: var(--cream);
   transition: transform .15s;
 }
 
@@ -1123,7 +1131,7 @@ input[type=range]::-moz-range-thumb {
 
 .gate {
   background: var(--box);
-  color: #f6ebd2;
+  color: var(--cream);
   border-radius: 14px;
   padding: 26px;
   margin-bottom: 28px;
@@ -1173,23 +1181,23 @@ input[type=range]::-moz-range-thumb {
 .gate em {
   font-style: normal;
   font-weight: 600;
-  color: #f6ebd2;
+  color: var(--cream);
   overflow-wrap: anywhere;
 }
 
 .gate .b {
-  background: #f6ebd2;
+  background: var(--cream);
   color: #111;
 }
 
 .gate .b.l {
   background: none;
-  color: #f6ebd2;
-  box-shadow: inset 0 0 0 1.5px #f6ebd2;
+  color: var(--cream);
+  box-shadow: inset 0 0 0 1.5px var(--cream);
 }
 
 .gate .in {
-  border-color: #f6ebd2;
+  border-color: var(--cream);
 }
 
 /* ---- Boxes to tick, the dot of a connected client, and the log */
@@ -1277,7 +1285,7 @@ details summary {
   gap: 20px;
   align-items: center;
   background: var(--box);
-  color: #f6ebd2;
+  color: var(--cream);
   border-radius: 14px;
   padding: 20px;
 }
@@ -1454,7 +1462,7 @@ body.setup #pw {
   z-index: 10;
   max-width: none;
   background: #111;
-  color: #f6ebd2;
+  color: var(--cream);
   display: grid;
   place-content: center;
   text-align: center;
@@ -1473,7 +1481,7 @@ body.setup #pw {
   z-index: 9;
   max-width: none;
   background: #111;
-  color: #f6ebd2;
+  color: var(--cream);
   display: grid;
   place-content: center;
   justify-items: center;

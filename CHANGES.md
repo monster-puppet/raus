@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.4
+- The display of the machine shows texts and light buttons in the warmer cream too, no longer almost white
+
 ## 2.7.3
 - A softer orange, and the dark colours are a lighter, warm brown
 - The bright colours are darker and warmer on the display of the machine, which showed them almost white. Phones keep theirs
