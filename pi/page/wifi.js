@@ -96,6 +96,8 @@ function networks(net) {
   if (net.error) parts.push(make('p', { className: 'note', style: 'font-weight:500', textContent: net.error }));
   else if (now.why) parts.push(line(now.why));
   if (machine.setup == null) parts.push(line(now.ssid ? 'Connected to ' + now.ssid + '.' : now.wired ? 'Connected by cable.' : 'Not connected.'));
+  const addresses = now.addresses || [];
+  if (addresses.length) parts.push(line('Address of the machine: ' + addresses.join(' and ')));
 
   for (const found of net.list) {
     if (found.company) continue;           // a network that asks for a name too: the machine cannot join those

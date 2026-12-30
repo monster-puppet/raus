@@ -78,6 +78,9 @@ class FakeNmcli:
             self.connections['raus-setup'] = dict(ssid=command[command.index('ssid') + 1])
             self.active = 'raus-setup'
             return answer()
+        if 'GENERAL.TYPE,IP4.ADDRESS' in line:
+            return answer('GENERAL.TYPE:ethernet\n\nGENERAL.TYPE:wifi\nIP4.ADDRESS[1]:192.168.68.77/22\n\n'
+                          'GENERAL.TYPE:loopback\nIP4.ADDRESS[1]:127.0.0.1/8\n')
         if 'IP4.ADDRESS' in line:
             return answer('IP4.ADDRESS[1]:127.0.0.1/24\n')
         return answer(code=2, error='unknown ' + line)
@@ -90,6 +93,7 @@ done = lambda: until(lambda: not net.work)
 
 # ---- on the touchscreen
 ok('shows the Wi-Fi of now', net.show()['now']['ssid'] == 'Old')
+ok('shows the address, but not the one of the Pi for itself', net.show()['now']['addresses'] == ['192.168.68.77'], net.show()['now'])
 net.ask(dict(do='scan'))
 done()
 found = net.show()['list']

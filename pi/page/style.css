@@ -1444,6 +1444,44 @@ body.setup #pw {
   }
 }
 
+/* The touchscreen of the machine: tabs that are easy to hit with a finger */
+@media (min-width: 760px) and (any-pointer: coarse) {
+  header {
+    gap: 20px;
+  }
+
+  nav {
+    flex: 1 1 0;
+    gap: 0;
+  }
+
+  nav button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 72px;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 4px;
+  }
+
+  nav button svg {
+    display: block;
+    width: 26px;
+    height: 26px;
+  }
+
+  nav button.new:before {
+    right: 24%;
+    top: 8px;
+  }
+
+  #ind {
+    bottom: 2px;
+    height: 3px;
+  }
+}
+
 @media (max-width: 759px) {
   header {
     gap: 14px;

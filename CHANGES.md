@@ -1,5 +1,9 @@
 # Changes
 
+## 2.3.0
+- Settings > Wi-Fi shows the address of the machine in your network. So does the Wi-Fi screen of the guided setup
+- Touchscreen: the tabs at the top are much larger and have icons, so they are easy to hit with a finger
+
 ## 2.2.0
 - New: Settings > Data. Switched on, the machine keeps everything about every batch for working on it later: what the cameras saw of every bean and what was decided about it, a photo of every bean, the air pressure, and short bursts of whole camera pictures. It is off unless you switch it on, and nothing is sent anywhere
 - History shows the batches that have such data. A browser can download them as one file, and you can type in what you counted by hand in the two boxes
