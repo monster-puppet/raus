@@ -10,6 +10,7 @@ import time
 
 class Eye:
     LOOKS_AWAY_AFTER = 5               # seconds without a picture being asked for
+    BRIGHT_AFTER = 1.5                 # seconds without a normal picture being asked for before the cameras change to bright ones
     WAIT_AFTER_ERROR = 4               # seconds before the cameras are tried again
 
     def __init__(self, control):
@@ -18,12 +19,16 @@ class Eye:
         self.error = None
         self._thread = None
         self._asked = 0.0              # when a picture was last asked for
+        self._asked_normal = 0.0       # when a normal one was last asked for
         self._failed = 0.0
         self._quit = False
 
-    def want(self):
-        """Somebody wants a picture: switch the cameras on, unless a job has them or is about to."""
+    def want(self, bright=False):
+        """Somebody wants a picture: switch the cameras on, unless a job has them or is about to.
+        bright: with a long exposure, for the page Test parts. Whoever wants the normal pictures comes first."""
         self._asked = time.time()
+        if not bright:
+            self._asked_normal = self._asked
         control = self.control
         with control.lock:                                 # never while a job runs or begins
             running = self._thread and self._thread.is_alive()
@@ -38,6 +43,9 @@ class Eye:
             machine = self.machine = self.control.make_machine(copy.deepcopy(self.control.cal))
             self.error = None
             while not self._quit and time.time() - self._asked < self.LOOKS_AWAY_AFTER:
+                bright = time.time() - self._asked_normal > self.BRIGHT_AFTER
+                if bright != machine.bright:
+                    machine.show_bright(bright)
                 for _ in machine.frames(0.2):
                     pass
         except Exception as error:

@@ -1,8 +1,8 @@
-// Swipes: one finger goes to the next tab, two fingers go back (to the right) and forward (to the left).
+// Swipes: one finger goes to the next tab, or through the pages of the settings, two fingers go back (to the right) and forward (to the left).
 // It counts when the fingers leave, so a late second finger is no problem.
 import { $ } from './dom.js';
 import { machine, ownScreen } from './machine.js';
-import { TAB_ORDER, back, show, tab } from './tabs.js';
+import { back, swipeTo } from './tabs.js';
 
 // where a finger that moves sideways means something else
 const OWN = 'input,select,textarea,label.s,.strip,#kbd,video[controls]';
@@ -105,7 +105,6 @@ export function startSwipes() {
       else history.forward();
       return;
     }
-    const next = TAB_ORDER[TAB_ORDER.indexOf(tab) + (x < 0 ? 1 : -1)];
-    if (next) show(next);
+    swipeTo(x < 0 ? 1 : -1);
   });
 }

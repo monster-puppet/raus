@@ -25,6 +25,7 @@ class Pretend(Twin):
         self.cal = cal
         self.colours = {kind: (np.array(ROAST[self.roast][kind]), self.colours[kind][1]) for kind in (0, 1)}
         self.last = {}
+        self.bright = False
         self.ring = {cam: collections.deque(maxlen=24) for cam in 'AB'}
         self.pico = types.SimpleNamespace(status=[0.0, 0, 0, 0], tell=lambda line: None, error=None)
         self.paper = False             # the strip of white paper is in front of camera B
@@ -78,7 +79,13 @@ class Pretend(Twin):
     def look(self, cam):
         """The newest picture of one camera and the beans in it. It is only drawn now, when somebody wants to see it."""
         beans = self.last.get(cam)
-        return None if beans is None else self.draw(beans)
+        if beans is None:
+            return None
+        picture, found = self.draw(beans)
+        return (np.minimum(picture.astype(np.uint16) * 2 + 60, 255).astype(np.uint8), []) if self.bright else (picture, found)
+
+    def show_bright(self, bright):
+        self.bright = bright
 
     def snap(self, track):
         """Photos of one bean, like the real machine gives them. They are only drawn when somebody needs them."""

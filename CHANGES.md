@@ -1,5 +1,13 @@
 # Changes
 
+## 2.5.0
+- Settings > Test parts shows the pictures of both cameras brightened, for looking and aiming. Sorting still uses the dark pictures, with their short exposure
+- The tab Cameras shows only the two pictures, next to each other and as large as the screen allows
+- Connecting a phone: the machine shows a QR code. Scan it with the phone and approve it on the machine. The code to type is still there
+- The scroll bars are slim and in the colours of the page
+- The dark look is a little lighter
+- A swipe inside a page of the settings goes back to the menu, and from there forward to the page again, before it goes to another tab
+
 ## 2.4.1
 - Settings > Firmware looks for a new version by itself when you open it
 - Touchscreen: a finger scrolls and swipes again. The desktop of the Raspberry Pi had turned it into a mouse, which marked text instead

@@ -131,9 +131,12 @@ function unleave(section, stay) {
 // Every place is one step in the history of the browser, so back and forward work with its own buttons too.
 // Below a page of the settings there is always Settings itself.
 let step = history.state && history.state.step || 0;
+const places = [];               // step -> address, to know what lies ahead
 
 function put(hash, replace) {
   history[(replace ? 'replace' : 'push') + 'State']({ step: replace ? step : ++step }, '', hash);
+  if (!replace) places.length = Math.min(places.length, step);
+  places[step] = hash;
 }
 
 function visit(key, first, fromHistory) {
@@ -155,6 +158,20 @@ export function placeInAddress() {
 
 export function back() {
   if (step > 0) history.back();
+}
+
+// A swipe with one finger, to the left (1) or to the right (-1). In the settings it goes through the menu
+// and its pages first, on the way that the browser keeps. Everywhere else it goes to the next tab.
+export function swipeTo(direction) {
+  if (sub) {
+    if (direction < 0) back();
+    else history.forward();
+  } else if (tab == 'mach' && direction > 0 && (places[step + 1] || '').startsWith('#mach/')) {
+    history.forward();
+  } else {
+    const next = TAB_ORDER[TAB_ORDER.indexOf(tab) + direction];
+    if (next) show(next);
+  }
 }
 
 // The browser went back or forward. Gives the direction: -1 back, 1 forward.

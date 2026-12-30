@@ -22,6 +22,8 @@ import time
 import zipfile
 
 import aiohttp
+import cv2
+import numpy as np
 from cryptography import x509
 
 from helper import PI, TOP, Checks
@@ -660,6 +662,17 @@ async def main():
         ok('phone sees only the login', b'Connect this phone' in (await ask('GET', HOME + '/'))[1] and (await ask('GET', HOME + '/state'))[0] == 401)
         await link('open', {})
         code = (await gate())['code']
+        status, headers, content = await fetch(LOCAL + '/link/code.png')
+        ok('the screen gets the code as a picture that nobody keeps', status == 200 and headers['Content-Type'] == 'image/png'
+           and headers['Cache-Control'] == 'no-store', (status, dict(headers)))
+        # OpenCV does not read every code at every size, so it gets several
+        seen = [cv2.resize(cv2.copyMakeBorder(cv2.imdecode(np.frombuffer(content, np.uint8), 0), rim, rim, rim, rim, cv2.BORDER_CONSTANT, value=255),
+                           None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
+                for rim, size in ((0, 1), (40, 1), (40, 0.75), (40, 0.5), (100, 1), (100, 0.7), (20, 1.3), (60, 0.6))]
+        there = (await link('state'))[1]['address']
+        read = {cv2.QRCodeDetector().detectAndDecode(view)[0] for view in seen} - {''}
+        ok('with the address, and the code where no server hears it', read == {f'{there}/#code={code}'}, read)
+        ok('a stranger does not get it', (await fetch(HOME + '/link/code.png'))[0] == 401)
         await asyncio.sleep(2)
         hello = await ask('POST', HOME + '/hello', dict(name='My phone', code=code.lower()), headers=from_here)
         ok('phone: right code', hello[0] == 200, hello)
@@ -670,6 +683,12 @@ async def main():
         phone = {'Cookie': cookie.split(';')[0], 'Origin': HOME}
         ok('phone shows the control page',
            (await ask('GET', HOME + '/state', headers=phone))[0] == 200 and (await ask('GET', HOME + '/link/state', headers=phone))[0] == 200)
+        ok('no code: no picture', (await fetch(LOCAL + '/link/code.png'))[0] == 404)
+        await link('open', {})
+        ok('nor does a phone, even an approved one', (await fetch(HOME + '/link/code.png', Cookie=phone['Cookie']))[0] == 404)
+        await link('close', {})
+        ok('a phone sees the cameras, also bright', (await fetch(HOME + '/cam/A?bright=1', Cookie=phone['Cookie']))[0] in (200, 204)
+           and (await fetch(HOME + '/cam/A?bright=1'))[0] in (401, 429))
         status, headers, content = await fetch(HOME + '/', Cookie=phone['Cookie'])
         ok('and gets it from the folder page', status == 200 and content == page_file('index.html') and content.endswith(MARK), status)
         rule = headers.get('Content-Security-Policy', '')

@@ -39,6 +39,7 @@ mute = [False]                         # the Pico does not answer any more
 program = ['old program!']             # what the Pico says it runs
 received = bytearray()                 # the new program, as the Pico got it
 late = [0]                             # puffs that the Pico says came too late
+exposures = {}                         # for each camera: the settings it has now
 ahead = [0.0]                          # seconds that the cameras have left out
 
 
@@ -110,7 +111,8 @@ class Camera:
         pass
 
     def set_controls(self, settings):
-        pass
+        self.now = {**getattr(self, 'now', {}), **settings}
+        exposures[self.number] = self.now
 
     def start(self):
         pass
@@ -491,7 +493,28 @@ for name in sorted(os.listdir(PAGE)):
 status, _, body = ask('/cam/A')
 ok('first look: the cameras are switched on', status in (200, 204))
 ok('then pictures come', until(lambda: ask('/cam/B')[0] == 200, 10) and ask('/cam/A')[2][:2] == b'\xff\xd8')
-ok('and go off again when nobody looks', until(lambda: not open_now, 12))
+NORMAL = dict(AeEnable=False, ExposureTime=200, AnalogueGain=8.0)
+normal = lambda: all({key: exposures[n].get(key) for key in NORMAL} == NORMAL for n in (0, 1))
+bright = lambda: all(exposures[n]['AeEnable'] is True and exposures[n]['LensPosition'] == 10.0 for n in (0, 1))
+ok('the normal pictures have the short exposure', normal())
+ok('the page Test parts gets bright ones, with the same focus', until(lambda: ask('/cam/A?bright=1&5')[0] and bright(), 8), exposures)
+ok('and they are pictures', until(lambda: ask('/cam/B?bright=1&6')[2][:2] == b'\xff\xd8'))
+ok('whoever wants the normal ones gets them', until(lambda: ask('/cam/A?7')[0] and normal()))
+ok('also while somebody else asks for bright ones', ask('/cam/A?bright=1')[0] == 200 and not until(lambda: ask('/cam/A')[0] and bright(), 1) and normal())
+until(lambda: ask('/cam/A?bright=1')[0] and bright(), 8)
+answer = ask('/test', dict(do='light', on=True))
+ok('a test of a part takes over from the bright pictures', json.loads(answer[2])['error'] is None
+   and until(lambda: control.state == 'running') and open_now == ['pico'] and control.error is None)
+ok('and they stay off meanwhile', ask('/cam/A?bright=1')[0] == 204 and open_now == ['pico'])
+control.stop()
+free()
+until(lambda: ask('/cam/A?bright=1')[0] and open_now and bright(), 8)
+control.start('check')
+ok('a job always has the short exposure', until(lambda: control.state == 'running' and len(open_now) == 3) and normal() and not control.machine.bright)
+control.stop()
+ok('closed', free())
+ask('/cam/A')
+ok('the cameras go off again when nobody looks', until(lambda: len(open_now) == 3) and until(lambda: not open_now, 12))
 
 status, _, body = ask('/start', dict(job='sort', batch='=1+1'))
 answer = json.loads(body)

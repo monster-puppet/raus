@@ -172,17 +172,15 @@
             <svg class="i"><use href="#cam"/></svg>
             <img id="A" alt="Live picture, camera A" hidden>
           </div>
-          <figcaption>Camera A</figcaption>
         </figure>
         <figure>
           <div>
             <svg class="i"><use href="#cam"/></svg>
             <img id="B" alt="Live picture, camera B" hidden>
           </div>
-          <figcaption>Camera B</figcaption>
         </figure>
       </div>
-      <p class="dim" id="cmsg" role="status"></p>
+      <p class="dim" id="cmsg" role="status" hidden></p>
     </section>
 
     <!-- Tab: Beans -->
@@ -275,6 +273,26 @@
           <h2>Compressor</h2>
           <p class="dim gap">Runs for 3 seconds. Only with the hose and the pressure sensor connected. <span id="tbar"></span></p>
           <button class="b l" id="tpump">Run the compressor</button>
+          <h2 style="margin-top:30px">Cameras</h2>
+          <p class="dim gap">Brightened, only for looking and aiming. Sorting uses the dark pictures of the tab Cameras. The light is on meanwhile.</p>
+          <button class="b l" id="tshow">Show the pictures</button>
+          <div id="tcams" style="margin-top:18px" hidden>
+            <div class="cams">
+              <figure>
+                <div>
+                  <svg class="i"><use href="#cam"/></svg>
+                  <img id="tA" alt="Brightened picture, camera A" hidden>
+                </div>
+              </figure>
+              <figure>
+                <div>
+                  <svg class="i"><use href="#cam"/></svg>
+                  <img id="tB" alt="Brightened picture, camera B" hidden>
+                </div>
+              </figure>
+            </div>
+            <p class="dim" id="tmsg" role="status" hidden></p>
+          </div>
         </div>
         <div class="sub" id="m_wifi">
           <h2>Wi-Fi</h2>

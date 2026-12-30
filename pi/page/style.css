@@ -18,20 +18,22 @@
   --or: #E9561D;
   --ortx: #b03a08;
   --night: #111;
+  --box: #111;
   --b: #111;
   --btx: #f6ebd2;
 }
 
 [data-look=dark] {
   color-scheme: dark;
-  --bg: #151413;
+  --bg: #211f1d;
   --ink: #f6ebd2;
   --dim: #b3aca2;
   --line: #f6ebd2;
-  --thin: #3a3733;
-  --soft: #24221f;
+  --thin: #46423d;
+  --soft: #302d29;
   --ortx: #ff8a56;
   --night: #0b0b0a;
+  --box: #171614;
   --b: #f6ebd2;
   --btx: #111;
 }
@@ -203,6 +205,52 @@ nav button.new:before {
 #stop {
   margin-left: auto;
   flex: none;
+}
+
+/* Scroll bars: slim and round, in the colours of the page. Phones keep their own way of showing them, only in our colour. */
+@media (min-width: 760px) {
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    min-height: 48px;
+    border: 3px solid transparent;
+    border-radius: 6px;
+    background: var(--dim) content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--or);
+  }
+
+  main {
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (max-width: 759px) {
+  * {
+    scrollbar-color: var(--dim) transparent;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--dim) transparent;
+  }
 }
 
 main {
@@ -1059,7 +1107,7 @@ input[type=range]::-moz-range-thumb {
 /* ---- The dark box: codes, questions, the lesson, updates */
 
 .gate {
-  background: var(--night);
+  background: var(--box);
   color: #f6ebd2;
   border-radius: 14px;
   padding: 26px;
@@ -1078,6 +1126,32 @@ input[type=range]::-moz-range-thumb {
   margin: 10px 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.gate .scan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 26px;
+}
+
+.gate .scan img {
+  width: 250px;
+  height: 250px;
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+
+.gate .scan > div {
+  flex: 1 1 300px;
+}
+
+.gate .scan p {
+  margin: 0 0 10px;
+}
+
+.gate .scan .code {
+  font-size: 32px;
+  margin: 0 0 16px;
 }
 
 .gate a,
@@ -1187,7 +1261,7 @@ details summary {
   grid-template-columns: auto 1fr;
   gap: 20px;
   align-items: center;
-  background: var(--night);
+  background: var(--box);
   color: #f6ebd2;
   border-radius: 14px;
   padding: 20px;
@@ -1954,6 +2028,84 @@ li.ok i {
 
 #cams .cams svg {
   animation: p 1.6s infinite;
+}
+
+/* The two pictures as large as they fit, next to each other, up to the edges of the page */
+#cams,
+#tcams {
+  max-width: none;
+  margin: 0 -22px;
+}
+
+#cams {
+  min-height: calc(100% + 24px);
+  margin-bottom: -24px;
+}
+
+#cams:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+#cams .cams,
+#tcams .cams {
+  width: 100%;
+  max-width: calc((100vh - 110px) * 32 / 9);
+  gap: 6px;
+  margin: 0 auto;
+}
+
+#cams .cams div,
+#tcams .cams div {
+  border-radius: 8px;
+}
+
+#cams .cams img,
+#tcams .cams img {
+  object-fit: contain;
+}
+
+#cmsg,
+#tmsg {
+  margin: 14px 22px 0;
+}
+
+#m_test {
+  max-width: none;
+}
+
+#m_test > :not(#tcams) {
+  max-width: 680px;
+}
+
+@media (min-width: 760px), (orientation: landscape) {
+  #cams .cams,
+  #tcams .cams {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 760px) {
+  #cams,
+  #tcams {
+    margin-right: -28px;       /* the scroll bar has its own room there */
+  }
+}
+
+@media (max-width: 759px) {
+  #cams,
+  #tcams {
+    margin-right: -20px;
+    margin-left: -20px;
+  }
+}
+
+@media (max-width: 759px) and (orientation: portrait) {
+  #cams .cams,
+  #tcams .cams {
+    max-width: none;
+  }
 }
 
 /* ---- The menu of the settings, and rows that unfold */

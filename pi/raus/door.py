@@ -186,7 +186,8 @@ class Door:
             # the collected data of a batch: it can be large, and is sent on while it comes
             return await self.api.sorter.pass_on(request, path, {**SAFE, 'Cache-Control': 'no-store'})
         if request.method == 'GET' and self._may_fetch(path):
-            content, status, kind = await self.api.sorter.ask('GET', path, raw=True)
+            bright = '?bright=1' if path[:5] == '/cam/' and request.query.get('bright') == '1' else ''
+            content, status, kind = await self.api.sorter.ask('GET', path + bright, raw=True)
             return web.Response(body=content, status=status, content_type=kind)
         if request.method == 'POST' and path in BUTTONS:
             said = await body(request)

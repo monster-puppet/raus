@@ -1,19 +1,29 @@
-// The live pictures of both cameras: on the Cameras tab, and in the guided setup.
+// The live pictures of both cameras: on the Cameras tab, in the guided setup, and brightened on the page Test parts.
 // The cameras are on as long as somebody looks: asking for a picture switches them on,
 // and they go off by themselves a few seconds later.
 import { $, write } from './dom.js';
 import { busy, machine } from './machine.js';
-import { tab } from './tabs.js';
+import { sub, tab } from './tabs.js';
+
+let bright = false;               // the brightened pictures on the page Test parts are open
+
+export function showBright(on) {
+  bright = on;
+  $('tcams').hidden = !on;
+  write($('tshow'), on ? 'Hide the pictures' : 'Show the pictures');
+  if (on) $('tcams').scrollIntoView({ block: 'end' });
+}
 
 // Runs three times a second.
 export function lookAtCameras() {
   const setup = machine.setup != null;
-  const here = tab == 'cams' && !setup;
+  if (bright && (setup || busy() || tab != 'mach' || sub != 'test')) showBright(false);
+  const here = (tab == 'cams' || bright) && !setup;
   const off = busy() && !machine.cams;
   const want = (here && !off || setup && machine.cams && busy()) && !document.hidden && $('dark').hidden;
   let live = 0;
   for (const camera of 'AB') {
-    const picture = $((setup ? 'w' : '') + camera);
+    const picture = $((setup ? 'w' : bright ? 't' : '') + camera);
     if (!picture) continue;
     picture.hidden = !(Date.now() - (picture.loadedAt || 0) < 1500);
     live += !picture.hidden;
@@ -27,11 +37,13 @@ export function lookAtCameras() {
       picture.onerror = () => {
         picture.waiting = 0;
       };
-      picture.src = '/cam/' + camera + '?' + Date.now();
+      picture.src = '/cam/' + camera + '?' + (bright ? 'bright=1&' : '') + Date.now();
     }
   }
   if (!here) return;
-  if (live) write($('cmsg'), 'Green rings mark what the machine sees as a bean.');
-  else if (off) write($('cmsg'), 'The cameras are off while the machine does this.');
-  else write($('cmsg'), machine.eye || 'Turning the cameras on…');
+  // only the pictures, and words only when there are none to come
+  const trouble = live ? '' : off ? 'The cameras are off while the machine does this.' : machine.eye || '';
+  const line = $(bright ? 'tmsg' : 'cmsg');
+  line.hidden = !trouble;
+  write(line, trouble);
 }

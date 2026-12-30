@@ -92,7 +92,7 @@ class Page(BaseHTTPRequestHandler):
             return self.out(control.records.all(after))
         if path.startswith('/link/'):
             body, code = pass_on('GET', path)
-            return self.out(body, code=code)
+            return self.out(body, 'image/png' if path.endswith('.png') and code == 200 else 'application/json', code=code)
         if path.startswith('/page/') and PAGE_FILE.fullmatch(path[6:]) and os.path.exists(os.path.join(PAGE_FOLDER, path[6:])):
             return self.out(read_file(PAGE_FOLDER, path[6:]), KINDS[path.rsplit('.', 1)[1]])
         if path.startswith('/films/'):
@@ -115,7 +115,7 @@ class Page(BaseHTTPRequestHandler):
         if path == '/hero.jpg':
             return self.out(read_file(PAGE_FOLDER, 'hero.jpg'), 'image/jpeg')
         if path in ('/cam/A', '/cam/B'):
-            control.eye.want()
+            control.eye.want(bright='bright=1' in self.path.partition('?')[2].split('&'))
             picture = control.picture(path[-1])
             return self.out(picture, 'image/jpeg') if picture else self.out(b'', code=204)
         self.out(dict(error='unknown'), code=404)

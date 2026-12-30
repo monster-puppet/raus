@@ -11,6 +11,7 @@ import time
 
 from aiohttp import web
 
+import system
 from where import ADMIN, HTTPS
 
 from .keys import RIGHTS
@@ -44,10 +45,23 @@ class Panel:
                       settings=json.loads(row['settings']))
                  for row in self.api.queue()]
         clients = [self._client(row, who) for row in self.db.all('SELECT * FROM clients ORDER BY created')]
-        address = os.environ.get('RAUS_ADDRESS') or f'https://{socket.gethostname()}.local:{HTTPS}'
         return dict(gate=self.gate.show(), clients=clients, queue=queue, update=self.update.show(),
-                    remote_off=self.db.get('remote_off', False), names=RIGHTS, address=address, fingerprint=self.machine.pin,
+                    remote_off=self.db.get('remote_off', False), names=RIGHTS, address=self.address(), fingerprint=self.machine.pin,
                     id=self.machine.id, screen=who.kind == 'screen', test=self.virtual)
+
+    @staticmethod
+    def address():
+        """Where a phone at home finds this machine."""
+        return os.environ.get('RAUS_ADDRESS') or f'https://{socket.gethostname()}.local:{HTTPS}'
+
+    def code_picture(self, who):
+        """The code for a phone as a QR code, only for the screen of the machine itself.
+        The code stands behind the #: a browser never sends that part to anybody."""
+        gate = self.gate.show()
+        if who.kind != 'screen' or gate['kind'] != 'home' or not gate['code']:
+            raise No(404, 'not_found', 'Unknown address.')
+        return web.Response(body=system.qr(f"{self.address()}/#code={gate['code']}"), content_type='image/png',
+                            headers={'Cache-Control': 'no-store'})
 
     def _client(self, row, who):
         """One connected phone, app or service."""
@@ -133,6 +147,8 @@ class Panel:
                     return web.json_response(self.show(who))
                 if what == 'log':
                     return web.json_response(self.log())
+                if what == 'code.png':
+                    return self.code_picture(who)
                 raise No(404, 'not_found', 'Unknown address.')
             return web.json_response(await self.do(who, what, await body(request)))
         except No as no:

@@ -21,7 +21,7 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #111;
+      --bg: #211f1d;
       --ink: #f6ebd2;
       --dim: #cfc9c0;
       --ph: #8d867c;
@@ -169,7 +169,7 @@
   </header>
   <main>
     <h1>Connect this phone.</h1>
-    <p>On the machine, tap Connect, then “Phone or app at home”. Type the code from its screen here.</p>
+    <p>On the machine, tap Connect, then “Phone or app at home”. Scan the picture on its screen, or type the code here.</p>
     <form id="f">
       <label>Code<input id="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH" required></label>
       <label>Name of this phone<input id="name" maxlength="40" autocomplete="off" required></label>
@@ -222,6 +222,18 @@
         say('No answer from the machine.');
       }
     };
+
+    // The QR code on the machine brings the code along, behind the #. It is taken out of the address at once and sent by itself.
+    function takeCode() {
+      const brought = /^#code=([A-Z0-9-]{8,9})$/i.exec(location.hash);
+      if (!brought) return;
+      history.replaceState(null, '', location.pathname);
+      $('code').value = brought[1];
+      $('code').oninput({ target: $('code') });
+      $('f').requestSubmit();
+    }
+    addEventListener('hashchange', takeCode);
+    takeCode();
   </script>
 </body>
 </html>

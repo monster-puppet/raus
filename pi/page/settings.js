@@ -1,5 +1,6 @@
 // The tab Settings: the tiles of the menu, and behind them the pages for calibration,
 // air pressure, trays and the screen. Wi-Fi and firmware have their own files.
+import { showBright } from './cameras.js';
 import { $, attribute, icon, make, megabytes, number, setOnce, sure } from './dom.js';
 import { busy, handsOff, link, machine, post, touch } from './machine.js';
 import { slider } from './slider.js';
@@ -102,7 +103,7 @@ export function startSettings() {
       onclick: () => {
         touch();
         showLight(on);
-        post('/test', { do: 'light', on });
+        testPart({ do: 'light', on });
       },
     });
     button.dataset.v = on;
@@ -110,9 +111,10 @@ export function startSettings() {
     $('tlight').append(button);
   }
   for (const n of [1, 2, 3, 4]) {
-    $('tvalves').append(make('button', { textContent: 'Valve ' + n, onclick: () => post('/test', { do: 'valve', n }) }));
+    $('tvalves').append(make('button', { textContent: 'Valve ' + n, onclick: () => testPart({ do: 'valve', n }) }));
   }
-  $('tpump').onclick = () => post('/test', { do: 'pump' });
+  $('tpump').onclick = () => testPart({ do: 'pump' });
+  $('tshow').onclick = () => showBright($('tcams').hidden);
 
   $('tray').onclick = () => post(machine.job == 'trays' && busy() ? '/stop' : '/start', { job: 'trays' });
   $('calall').onclick = () => post('/start', { job: 'calibrate' });
@@ -136,6 +138,12 @@ function showStandby(minutes) {
 
 function showCollect(on) {
   for (const button of $('coll').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
+}
+
+// A part on its own. The machine closes the cameras for it, so their pictures go away first.
+function testPart(wish) {
+  showBright(false);
+  post('/test', wish);
 }
 
 function showLight(on) {
@@ -177,7 +185,7 @@ export function drawMenu() {
   writeTile('trays', m.job == 'trays' && busy() ? 'Running now' : 'Test and fine-tune');
   const testing = m.job == 'test' && busy();
   writeTile('test', m.light ? 'The light is on' : 'Light, valves, compressor');
-  for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && !testing;
+  for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && (!testing || button.id == 'tshow');
   const air = testing && m.bar != null ? 'Now ' + m.bar.toFixed(1) + ' bar.' : '';
   if ($('tbar').textContent != air) $('tbar').textContent = air;
   const now = network && network.now;

@@ -167,6 +167,7 @@ class Machine:
         self.cal = cal
         self.cameras = {}
         self.finders = {}
+        self.bright = False            # long exposure, only for looking: see show_bright
         self.last = {}                 # for each camera its newest picture and the beans in it: the control page shows them
         self.ring = {cam: collections.deque(maxlen=24) for cam in 'AB'}     # the last pictures: photos of single beans are cut from them
         self.dropped = 0               # pictures that the program had no time for
@@ -192,7 +193,7 @@ class Machine:
                 buffer_count=6, controls=dict(FrameRate=FRAME_RATE)))
             gains = cal['gains'] or (2.0, 2.0)
             camera.set_controls(dict(
-                AeEnable=False, AwbEnable=False, ExposureTime=int(cal['exposure_us']), AnalogueGain=8.0,
+                **self._short_exposure(), AwbEnable=False,
                 ColourGains=tuple(gains), AfMode=controls.AfModeEnum.Manual, LensPosition=float(cal['focus'])))
             camera.start()
             self.finders[cam] = Finder()
@@ -204,6 +205,17 @@ class Machine:
         self._threads = [threading.Thread(target=self._watch, args=(cam,), daemon=True) for cam in 'AB']
         for thread in self._threads:
             thread.start()
+
+    def _short_exposure(self):
+        """What sorting needs: falling beans must be sharp, so the pictures are dark."""
+        return dict(AeEnable=False, ExposureTime=int(self.cal['exposure_us']), AnalogueGain=8.0)
+
+    def show_bright(self, bright):
+        """For looking and aiming only: the cameras choose the exposure themselves, up to a whole picture time.
+        Beans are not looked for in such pictures. No job ever uses this."""
+        self.bright = bright
+        for camera in self.cameras.values():
+            camera.set_controls(dict(AeEnable=True) if bright else self._short_exposure())
 
     def _watch(self, cam):
         """One thread per camera: takes each picture as it comes and finds the beans in it."""
@@ -217,7 +229,7 @@ class Machine:
             before = t
             picture = cv2.cvtColor(request.make_array('main'), cv2.COLOR_BGR2RGB)
             request.release()
-            beans = finder(picture)
+            beans = [] if self.bright else finder(picture)
             self.last[cam] = (picture, beans)
             self.ring[cam].append((t, picture, beans))
             try:

@@ -107,6 +107,7 @@ function askToApprove(box, want) {
 
 function showCode(box, gate) {
   const home = gate.kind == 'home';
+  if (home && link.screen) return showPicture(box, gate);
   const where = home
     ? ['On your phone, open ', make('em', { textContent: link.address }), ' and type this code. The browser warns once, because the machine makes its own certificate. Choose Continue.']
     : ['Log in to ', make('em', { textContent: gate.service.name }), ' (' + gate.service.address + ') and type this code there.'];
@@ -121,6 +122,24 @@ function showCode(box, gate) {
     }));
   }
   box.append(closeButton('Cancel'));
+}
+
+// The same for the screen of the machine: a picture for the camera of the phone, and the code to type if that does not work.
+function showPicture(box, gate) {
+  const picture = make('img', { alt: 'QR code for the phone', src: '/link/code.png?' + Date.now(), onerror: () => picture.remove() });
+  box.append(make('div', { className: 'scan' },
+    picture,
+    make('div', {},
+      make('h2', { textContent: 'Scan this with your phone' }),
+      make('p', { className: 'dim', textContent: 'Use its camera, in the same Wi-Fi. The browser warns once, because the machine makes its own certificate. Choose Continue. Then approve the phone here.' }),
+      make('p', { className: 'dim' }, 'Or open ', make('em', { textContent: link.address }), ' and type:'),
+      make('div', { className: 'code', textContent: gate.code }),
+      closeButton('Cancel'))),
+  make('p', {
+    className: 'dim',
+    style: 'font-size:13px;margin:18px 0 0;overflow-wrap:anywhere',
+    textContent: 'Fingerprint, for apps and careful people: ' + link.fingerprint.match(/.{8}/g).join(' '),
+  }));
 }
 
 // A group of boxes to tick, one for every right. names: right -> words. ticked: the rights that are on.
