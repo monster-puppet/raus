@@ -2,10 +2,11 @@
 // This file starts everything, and draws the page again with every answer of the machine.
 import { startBeans, drawBeans } from './beans.js';
 import { lookAtCameras } from './cameras.js';
+import { $, write } from './dom.js';
 import { drawConnections, loadLog, startConnections } from './connect.js';
 import { loadHistory } from './history.js';
 import { startKeyboard } from './keyboard.js';
-import { busy, machine, poll, pollLink, redraw } from './machine.js';
+import { busy, machine, ownScreen, poll, pollLink, redraw } from './machine.js';
 import { drawLeaving, rest, sheet, startPower } from './power.js';
 import { chooseLook, drawCalibrateButton, drawCalibration, drawMenu, drawSliders, drawTrayButton, loadCollected, makeSliders, startSettings } from './settings.js';
 import { drawSetup, startSetup } from './setup.js';
@@ -19,6 +20,13 @@ import { pollNet, startWifi } from './wifi.js';
 let drawn = false;                // the machine has answered at least once
 
 // Everything that follows the state of the machine. The order matters: later parts read what earlier ones wrote.
+// The time under the logo. A phone has its own.
+function tellTime() {
+  const now = new Date();
+  write($('now'), now.getHours() + ':' + String(now.getMinutes()).padStart(2, '0'));
+  $('now').hidden = !ownScreen;
+}
+
 function draw() {
   if (!drawn) {
     drawn = true;
@@ -88,6 +96,8 @@ startStream();
 show(...placeInAddress());
 poll().then(pollLink);
 setInterval(poll, 500);
+setInterval(tellTime, 1000);
 setInterval(pollLink, 1000);
 setInterval(lookAtCameras, 350);
 chooseLook();
+tellTime();

@@ -10,7 +10,7 @@ import { network } from './wifi.js';
 
 const { applyLook, systemDark } = window;       // from look.js
 
-const LOOKS = { bright: 'Bright', dark: 'Dark' };
+const LOOKS = { bright: 'Bright', dark: 'Dark', auto: 'Automatic' };
 // minutes until the screen goes dark, and the words for them
 const STANDBY = [[2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [20, '20 minutes'], [60, '1 hour'], [0, 'Never']];
 // the settings of the machine that have a slider: [name, value in words, step]
@@ -64,6 +64,7 @@ export function startSettings() {
   }
   systemDark.onchange = () => chooseLook();
   addEventListener('storage', () => chooseLook());
+  setInterval(() => chooseLook(), 30000);     // the day begins and ends while the page is open
 
   for (const [minutes, words] of STANDBY) {
     const button = make('button', {
@@ -121,11 +122,13 @@ export function startSettings() {
   $('calall').onclick = () => post('/start', { job: 'calibrate' });
 }
 
-// Bright or dark. Without a choice: what this screen has chosen before, or what the device wants.
+// Bright, dark or automatic. Without a choice: what this screen has chosen before, or what the device wants.
+const look = () => window.chosenLook || document.documentElement.dataset.look;
+
 export function chooseLook(choice) {
   applyLook(choice);
   for (const button of $('look').children) {
-    button.setAttribute('aria-checked', button.dataset.v == document.documentElement.dataset.look);
+    button.setAttribute('aria-checked', button.dataset.v == look());
   }
   if (machine.prefs) showStandby(machine.prefs.standby);
 }
@@ -134,7 +137,7 @@ function showStandby(minutes) {
   for (const button of $('stby').children) attribute(button, 'aria-checked', button.dataset.v == minutes);
   const named = STANDBY.find(entry => entry[0] == minutes) || [0, minutes + ' minutes'];
   const standby = minutes ? 'standby after ' + named[1] : 'no standby';
-  writeTile('scr', LOOKS[document.documentElement.dataset.look] + ', ' + standby);
+  writeTile('scr', LOOKS[look()] + ', ' + standby);
 }
 
 function showCollect(on) {

@@ -1,5 +1,11 @@
 # Changes
 
+## 2.7.2
+- Bigger buttons in the menu, and the power button looks like the others. The logo is the way to Sort. Phones keep their menu
+- The menu stays where it is when the Stop button appears
+- The machine shows the time, under the logo
+- New: Settings > Screen > Colours > Automatic, bright from 7:00 to 20:00 and dark at night
+
 ## 2.7.1
 - A tap right after a swipe counts. Before, it was often lost, and you had to tap twice
 - A quick orange ripple under the finger shows that a button was touched

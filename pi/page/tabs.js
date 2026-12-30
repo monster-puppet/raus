@@ -62,6 +62,10 @@ function place() {
 // Where the line under a tab is: [left end, width]. null if the tabs cannot be seen.
 export function lineAt(key) {
   const button = $('t_' + key);
+  if (key == 'sort' && wide.matches && nav.offsetWidth) {  // there the logo is the tab
+    const logo = document.querySelector('.home').getBoundingClientRect();
+    return [logo.left - nav.getBoundingClientRect().left, logo.width];
+  }
   if (!button || !button.offsetWidth) return null;
   const width = innerWidth < 760 ? button.offsetWidth * .5 : button.offsetWidth;
   return [button.offsetLeft + (button.offsetWidth - width) / 2, width];

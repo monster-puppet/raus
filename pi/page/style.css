@@ -1380,6 +1380,10 @@ body.kb .wz .foot {
   flex: none;
 }
 
+#pw span {
+  display: none;
+}
+
 #stop:not([hidden]) ~ #pw,
 body.setup #pw {
   display: none;
@@ -1525,29 +1529,72 @@ body.setup #pw {
 
 /* The touchscreen of the machine: tabs that are easy to hit with a finger */
 @media (min-width: 760px) and (any-pointer: coarse) {
+  /* Five tabs, and one more place of the same size: for the power button, or for Stop. So nothing moves when they change places. */
   header {
-    gap: 20px;
+    gap: 0;
+    min-height: 88px;
+    padding-right: 14px;
+  }
+
+  .home {
+    margin-right: 22px;
+  }
+
+  /* The higher header takes its room from these, so that nothing has to be scrolled */
+  .stage {
+    height: min(400px,calc(100vh - 246px));
+  }
+
+  #tiles button {
+    min-height: 88px;
   }
 
   nav {
-    flex: 1 1 0;
+    flex: 5 1 0;
     gap: 0;
+    font-size: 17px;
   }
 
-  nav button {
+  nav button,
+  body:not(.setup) #pw,
+  body:not(.setup) #stop {
     flex: 1 1 0;
     min-width: 0;
-    height: 72px;
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 4px;
+    height: 88px;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 17px;
   }
 
-  nav button svg {
+  #pw {
+    color: var(--dim);
+  }
+
+  #pw span {
     display: block;
-    width: 26px;
-    height: 26px;
+  }
+
+  body:not(.setup) #stop {
+    height: 76px;
+    border-radius: 14px;
+  }
+
+  body:not(.setup) #stop[hidden],
+  body:not(.setup) #stop:not([hidden]) ~ #pw {
+    display: none;
+  }
+
+  nav button svg.i,
+  #pw svg.i,
+  body:not(.setup) #stop svg.i {
+    display: block;
+    width: 32px;
+    height: 32px;
   }
 
   nav button.new:before {
@@ -1705,6 +1752,30 @@ main {
   flex: none;
   padding: 10px 0;
   margin: -10px 0;
+}
+
+/* The time, on the screen of the machine */
+#now {
+  display: block;
+  margin-top: 9px;
+  color: var(--dim);
+  font-size: 17px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: left;
+}
+
+#now[hidden],
+body.setup #now {
+  display: none;
+}
+
+/* With the tabs in the header, the logo is the way to Sort */
+@media (min-width: 760px) {
+  #t_sort {
+    display: none !important;
+  }
 }
 
 .home svg {
@@ -2365,6 +2436,11 @@ li.ok i {
 .opt button[aria-checked=true] {
   background: var(--b);
   color: var(--btx);
+}
+
+#look {
+  grid-template-columns: repeat(3,1fr);
+  margin-bottom: 30px;
 }
 
 .opt.duo {
