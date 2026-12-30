@@ -1,4 +1,4 @@
-// Only on the screen of the machine: pulled past its top or its end, the page follows with more and more resistance and springs back,
+// Only on the screen of the machine, and only for a page that is longer than the screen: pulled past its top or its end, the page follows with more and more resistance and springs back,
 // and when it runs into its end by itself it bounces a little. Phones do that on their own.
 // The scrolling itself is left to the browser, which does it without waiting for the page.
 import { $ } from './dom.js';
@@ -52,6 +52,7 @@ export function startPull(allowed) {
     place = main.scrollTop;
     most = main.scrollHeight - main.clientHeight;
     height = main.clientHeight;
+    if (most < 1 && !moving) return;                        // all of it can be seen: nothing to pull
     finger = { scrolls: false, from: null, y: touch.clientY, furthest: 0, speed: new Speed() };
     if (moving) {                                           // caught on its way back
       const y = moving.at();

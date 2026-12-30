@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.5
+- A page that fits on the screen no longer moves when you pull it
+
 ## 2.7.4
 - The display of the machine shows texts and light buttons in the warmer cream too, no longer almost white
 
