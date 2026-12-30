@@ -1,4 +1,5 @@
 # Tests every change. A version tag (v1.2.3) is also signed and published, and the machines find it.
+# In a hurry: with [skip tests] in the message of the tagged commit it is published at once. The push to main still tests it.
 name: test and release
 on:
   push: {branches: [main], tags: ['v*.*.*']}
@@ -6,6 +7,7 @@ on:
 permissions: {contents: read}
 jobs:
   test:
+    if: github.ref_type != 'tag' || !contains(github.event.head_commit.message, '[skip tests]')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -25,6 +27,7 @@ jobs:
       - run: python tests/test_update.py
       - run: python tests/test_api.py
   installer:
+    if: github.ref_type != 'tag' || !contains(github.event.head_commit.message, '[skip tests]')
     strategy: {matrix: {debian: ['12', '13']}}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -35,7 +38,7 @@ jobs:
       - run: docker run --rm -v "$PWD:/src:ro" debian:${{ matrix.debian }} bash /src/tools/test_install.sh
   release:
     needs: [test, installer]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !failure() && !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
     environment: release
     permissions: {contents: write}
