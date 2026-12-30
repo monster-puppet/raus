@@ -254,8 +254,13 @@ nav button.new:before {
 }
 
 main {
+  --rim: 28px;
   overflow: auto;
-  padding: 0 28px 32px;
+  padding: 0 var(--rim) 32px;
+  /* These two let the browser scroll it without waiting for the scripts and without painting it again.
+     It would not do that by itself, because of our own scroll bars and without a colour of its own. */
+  background: var(--bg);
+  will-change: transform;
 }
 
 main > * {
@@ -1591,7 +1596,8 @@ body.setup #pw {
   }
 
   main {
-    padding: 0 20px 24px;
+    --rim: 20px;
+    padding: 0 var(--rim) 24px;
   }
 
   nav {
@@ -1705,7 +1711,8 @@ main {
   transition: transform .35s var(--sp);
 }
 
-.home:active svg {
+.home:active svg,
+.home.tap_ svg {
   transform: scale(.93);
 }
 
@@ -1742,6 +1749,21 @@ main > section.out_ {
   pointer-events: none;
   animation: out_ .2s ease-in both;
   margin: 0;
+}
+
+/* The page beside the open one, while a finger moves both: see panes.js. What it does not show yet makes nothing longer. */
+.beside_ {
+  position: absolute;
+  left: var(--rim);
+  right: var(--rim);
+  max-width: 1180px;
+  margin: 0 auto;
+  overflow: visible clip;
+}
+
+#cams.beside_ {
+  min-height: 0;
+  margin-bottom: 0;
 }
 
 @keyframes out_ {
@@ -1808,13 +1830,31 @@ nav button[aria-selected=true] svg {
 }
 
 .b:active:not(:disabled),
+.b.tap_,
 .tiles button:active,
+.tiles button.tap_,
+.pick button.tap_,
 .opt button:active,
+.opt button.tap_,
 #pw:active,
-.x:active {
+#pw.tap_,
+.x:active,
+.x.tap_ {
   transform: scale(.965);
   opacity: 1;
   transition-duration: .08s;
+}
+
+nav button.tap_ svg {
+  transform: scale(.84);
+  transition-duration: .08s;
+}
+
+.it.tap_,
+.ex.tap_,
+.bk.tap_,
+.lk.tap_ {
+  opacity: .55;
 }
 
 .sw {
@@ -1829,7 +1869,8 @@ nav button[aria-selected=true] svg {
   transition: background-color .2s, transform .3s var(--sp);
 }
 
-.rt button:active:before {
+.rt button:active:before,
+.rt button.tap_:before {
   transform: scale(.8);
 }
 
@@ -1955,7 +1996,8 @@ h1.chg,
   transition: transform .1s;
 }
 
-#kbd button:active {
+#kbd button:active,
+#kbd button.tap_ {
   transform: scale(.92);
 }
 
@@ -2272,7 +2314,8 @@ li.ok i {
   transition: transform .3s var(--sp);
 }
 
-.bk:active .i {
+.bk:active .i,
+.bk.tap_ .i {
   transform: translateX(-5px);
 }
 

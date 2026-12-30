@@ -28,6 +28,7 @@ from cryptography import x509
 
 from helper import PI, TOP, Checks
 
+import system
 from raus.keys import Code, pin, proof
 from raus.link import address, read_json
 from raus.rules import No
@@ -665,13 +666,11 @@ async def main():
         status, headers, content = await fetch(LOCAL + '/link/code.png')
         ok('the screen gets the code as a picture that nobody keeps', status == 200 and headers['Content-Type'] == 'image/png'
            and headers['Cache-Control'] == 'no-store', (status, dict(headers)))
-        # OpenCV does not read every code at every size, so it gets several
-        seen = [cv2.resize(cv2.copyMakeBorder(cv2.imdecode(np.frombuffer(content, np.uint8), 0), rim, rim, rim, rim, cv2.BORDER_CONSTANT, value=255),
-                           None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
-                for rim, size in ((0, 1), (40, 1), (40, 0.75), (40, 0.5), (100, 1), (100, 0.7), (20, 1.3), (60, 0.6))]
+        # compared square by square: the OpenCV of Debian 12 draws codes but cannot read any. That they can be read is a matter of test_system.py
         there = (await link('state'))[1]['address']
-        read = {cv2.QRCodeDetector().detectAndDecode(view)[0] for view in seen} - {''}
-        ok('with the address, and the code where no server hears it', read == {f'{there}/#code={code}'}, read)
+        squares = lambda png: cv2.imdecode(np.frombuffer(png, np.uint8), 0)
+        ok('with the address, and the code where no server hears it', np.array_equal(squares(content), squares(system.qr(f'{there}/#code={code}')))
+           and not np.array_equal(squares(content), squares(system.qr(there))), there)
         ok('a stranger does not get it', (await fetch(HOME + '/link/code.png'))[0] == 401)
         await asyncio.sleep(2)
         hello = await ask('POST', HOME + '/hello', dict(name='My phone', code=code.lower()), headers=from_here)

@@ -5,6 +5,7 @@ same sorting run on both.
 """
 import base64
 import collections
+import concurrent.futures
 import glob
 import hashlib
 import os
@@ -23,6 +24,7 @@ from .vision import Finder
 FRAME_RATE = 120                       # pictures per second of each camera. Some camera cables only manage 90
 PICTURE_SIZE = (768, 432)              # what the program looks at: half the size of what the chip reads
 CHIP_SIZE = (1536, 864)
+CAMERA_SILENT = 3.0                    # seconds without a picture: then the camera does not answer
 STAMP_TO_PICTURE = 0.004               # seconds from the time stamp that a camera gives a picture to the picture itself
 FIRMWARE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'pico', 'app.py')
 
@@ -173,6 +175,7 @@ class Machine:
         self.dropped = 0               # pictures that the program had no time for
         self.skipped = {'A': 0, 'B': 0}                    # pictures that a camera left out, or that were gone before the program came for them
         self._waiting = queue.Queue(8)
+        self.silent = None             # the camera that does not answer
         self._running = False
         self._threads = []
         try:
@@ -195,16 +198,30 @@ class Machine:
             camera.set_controls(dict(
                 **self._short_exposure(), AwbEnable=False,
                 ColourGains=tuple(gains), AfMode=controls.AfModeEnum.Manual, LensPosition=float(cal['focus'])))
-            camera.start()
+            try:
+                camera.start()
+            except Exception as error:
+                raise RuntimeError(self._no_answer(cam)) from error
             self.finders[cam] = Finder()
         self.pico.tell('L 1')                              # light on
         time.sleep(1.0)
         for cam, camera in self.cameras.items():           # nothing falls yet: this is what the empty machine looks like
-            self.finders[cam].learn([np.ascontiguousarray(camera.capture_array()[:, :, ::-1]) for _ in range(25)])
+            self.finders[cam].learn([np.ascontiguousarray(self._take(cam)[:, :, ::-1]) for _ in range(25)])
         self._running = True
         self._threads = [threading.Thread(target=self._watch, args=(cam,), daemon=True) for cam in 'AB']
         for thread in self._threads:
             thread.start()
+
+    def _take(self, cam, how='capture_array'):
+        """The next picture of a camera. A camera with a bad cable is found and started, but never gives one."""
+        try:
+            return getattr(self.cameras[cam], how)(wait=CAMERA_SILENT)
+        except (TimeoutError, concurrent.futures.TimeoutError) as error:
+            raise RuntimeError(self._no_answer(cam)) from error
+
+    def _no_answer(self, cam):
+        self.silent = cam
+        return f'Camera {cam} does not answer. Check both ends of its flat cable, with the power off.'
 
     def _short_exposure(self):
         """What sorting needs: falling beans must be sharp, so the pictures are dark."""
@@ -219,10 +236,13 @@ class Machine:
 
     def _watch(self, cam):
         """One thread per camera: takes each picture as it comes and finds the beans in it."""
-        camera, finder = self.cameras[cam], self.finders[cam]
+        finder = self.finders[cam]
         before = None                                      # the time of the picture before this one
         while self._running:
-            request = camera.capture_request()
+            try:
+                request = self._take(cam, 'capture_request')
+            except RuntimeError:
+                return                                     # frames() says it
             t = request.get_metadata()['SensorTimestamp'] / 1e9 + STAMP_TO_PICTURE
             if before is not None:
                 self.skipped[cam] += missing(t - before, 1 / FRAME_RATE)
@@ -248,6 +268,8 @@ class Machine:
                 raise Stopped()
             if self.pico.error:
                 raise RuntimeError(self.pico.error)
+            if self.silent:
+                raise RuntimeError(self._no_answer(self.silent))
             try:
                 yield self._waiting.get(timeout=0.1)
             except queue.Empty:
@@ -316,10 +338,9 @@ class Machine:
 
     def white(self):
         """White paper is in front of camera B: sets the colour balance of both cameras. Returns the colour of the paper."""
-        camera = self.cameras['B']
         gains = [2.0, 2.0]
         for _ in range(8):
-            paper = camera.capture_array()[100:330, 150:600, ::-1].reshape(-1, 3).astype(float)
+            paper = self._take('B')[100:330, 150:600, ::-1].reshape(-1, 3).astype(float)
             colour = np.median(paper, 0)
             gains = [float(np.clip(gains[0] * colour[1] / max(colour[0], 1), 0.5, 8)),
                      float(np.clip(gains[1] * colour[1] / max(colour[2], 1), 0.5, 8))]
@@ -340,7 +361,12 @@ class Machine:
         finally:
             for thread in self._threads:
                 thread.join(2)
-            for camera in self.cameras.values():
+            for cam, camera in self.cameras.items():
+                if cam == self.silent:                     # it still waits for a picture, and would wait with closing too
+                    try:
+                        camera.cancel_all_and_flush()
+                    except Exception:
+                        pass
                 for close in (camera.stop, camera.close):
                     try:
                         close()

@@ -35,6 +35,7 @@ ok = Checks()
 sent = []                              # every line that was sent to the Pico
 open_now = []                          # what is open at the moment: 'pico', ('cam', 0), ('cam', 1)
 cameras = [2]                          # how many cameras are plugged in
+dead = [None]                          # the camera that is found but never gives a picture
 mute = [False]                         # the Pico does not answer any more
 program = ['old program!']             # what the Pico says it runs
 received = bytearray()                 # the new program, as the Pico got it
@@ -118,15 +119,28 @@ class Camera:
         pass
 
     def stop(self):
-        pass
+        assert not self.waits, 'the real one would wait forever'
 
     def close(self):
         open_now.remove(('cam', self.number))
 
-    def capture_array(self):
+    waits = False                      # somebody still wants a picture that never came
+
+    def cancel_all_and_flush(self):
+        self.waits = False
+
+    def _wait(self, wait):
+        if dead[0] == self.number:
+            self.waits = True
+            time.sleep(3600 if wait is None else wait)
+            raise TimeoutError
+
+    def capture_array(self, wait=None):
+        self._wait(wait)
         return np.full((432, 768, 3), 12, np.uint8)
 
-    def capture_request(self):
+    def capture_request(self, wait=None):
+        self._wait(wait)
         time.sleep(1 / 120)
         return Request()
 
@@ -275,6 +289,23 @@ print('   ', control.eye.error)
 control.start('sort')
 ok('and when sorting', free() and control.error)
 cameras[0] = 2
+
+# a camera with a bad cable: it is found, but never gives a picture
+silent = 'Camera B does not answer. Check both ends of its flat cable, with the power off.'
+control.eye.error, control.eye._failed, dead[0] = 'The Pico was not found.', 0, 1
+control.eye.want()
+ok('a new try: the old message is gone', until(lambda: control.eye.error is None, 1))
+ok('one camera gives no picture: says which one', until(lambda: control.show()['eye'], 8) == silent, control.eye.error)
+ok('and lets go of the cameras and the Pico', until(lambda: not open_now, 2), open_now)
+control.start('sort')
+ok('a job says the same', free() and control.error == silent, control.error)
+dead[0] = None
+control.start('sort')
+until(lambda: control.show()['cams'])
+dead[0] = 0
+ok('a camera that stops in the middle of a job', until(lambda: not control.busy(), 12) and not open_now
+   and control.error == silent.replace('B', 'A', 1), (control.error, open_now))
+dead[0] = None
 control.eye._failed = 0                                # do not wait before the cameras are tried again
 
 control.start('sort')
@@ -296,15 +327,15 @@ machine.glob.glob = lambda pattern: ['TEST'] if 'ACM' in pattern else []
 # ---- what is kept of a batch
 results = control.records.all()
 ok('every sorting run left a line, numbered in order',
-   [result['n'] for result in results] == list(range(1, len(results) + 1)) and len(results) == 5, results)
-ok('with its outcome', [result['outcome'] for result in results] == ['stopped', 'finished', 'stopped', 'failed', 'failed'],
+   [result['n'] for result in results] == list(range(1, len(results) + 1)) and len(results) == 7, results)
+ok('with its outcome', [result['outcome'] for result in results] == ['stopped', 'finished', 'stopped', 'failed', 'failed', 'failed', 'failed'],
    [result['outcome'] for result in results])
 ok('and what it was sorted with', all(result['profile'] == 'test' and set(result['settings']) == {'target_rate', 'strict', 'stop_after', 'pressure'}
                                       for result in results))
 ok('a batch without a single bean has no timing readout', all('timing' not in result for result in results), results)
 with open(control.records.lines, 'ab') as f:
     f.write(b'\n{"batch": "cut short by a power c')
-ok('a line cut short by a power cut is passed over', len(control.records.all()) == 5 and control.records.all(after=3)[0]['n'] == 4)
+ok('a line cut short by a power cut is passed over', len(control.records.all()) == 7 and control.records.all(after=3)[0]['n'] == 4)
 
 # ---- History: the timing readout of a batch is passed on, if it has one
 other = Records(os.path.join(DATA, 'other'), os.path.join(DATA, 'other', 'batches.csv'))

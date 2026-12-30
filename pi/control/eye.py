@@ -39,9 +39,9 @@ class Eye:
             self._thread.start()
 
     def _run(self):
+        self.error = None                                  # what went wrong last time may be right by now
         try:
             machine = self.machine = self.control.make_machine(copy.deepcopy(self.control.cal))
-            self.error = None
             while not self._quit and time.time() - self.asked < self.LOOKS_AWAY_AFTER:
                 bright = time.time() - self._asked_normal > self.BRIGHT_AFTER
                 if bright != machine.bright:

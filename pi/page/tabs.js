@@ -27,6 +27,8 @@ export const SETTINGS = {
 export let tab = 'sort';          // the open tab, or 'setup' while the guided setup runs
 export let sub = '';              // the open page of the settings
 export const onShow = {};         // more to do when a tab opens: tab name -> function, filled in by app.js
+export const onPeek = {};         // the same for a tab that needs it as soon as a finger pulls it in, instead of onShow
+export const beforeShow = { now() {} };                  // puts pages at rest that a finger has moved. panes.js puts the function in
 
 export const TAB_ORDER = Object.keys(TABS);
 const nav = document.querySelector('nav');
@@ -57,20 +59,62 @@ function place() {
   placedBefore = true;
 }
 
+// Where the line under a tab is: [left end, width]. null if the tabs cannot be seen.
+export function lineAt(key) {
+  const button = $('t_' + key);
+  if (!button || !button.offsetWidth) return null;
+  const width = innerWidth < 760 ? button.offsetWidth * .5 : button.offsetWidth;
+  return [button.offsetLeft + (button.offsetWidth - width) / 2, width];
+}
+
 // Moves the line under the tabs to the open one.
 export function mark() {
-  const button = $('t_' + tab);
-  const line = $('ind');
-  if (!button || !button.offsetWidth) return;
-  const width = innerWidth < 760 ? button.offsetWidth * .5 : button.offsetWidth;
-  const left = button.offsetLeft + (button.offsetWidth - width) / 2;
-  line.style.transform = `translateX(${left}px) scaleX(${width / 100})`;
+  const line = lineAt(tab);
+  if (line) $('ind').style.transform = `translateX(${line[0]}px) scaleX(${line[1] / 100})`;
+}
+
+// Shows the open tab and page, and hides all others but those that are still on their way.
+export function arrange() {
+  const leaving = element => element.classList.contains('out_') || element.classList.contains('beside_');
+  $('setup').hidden = tab != 'setup';
+  for (const name in TABS) {
+    $(name).hidden = name != tab && !leaving($(name));
+    $('t_' + name).setAttribute('aria-selected', name == tab);
+  }
+  if (tab != 'mach') return;
+  $('menu').hidden = !!sub && !leaving($('menu'));
+  $('subs').hidden = !sub && !leaving($('subs'));
+  if (sub) choosePage(sub);
+}
+
+function choosePage(page) {
+  for (const e of document.querySelectorAll('.sub')) e.hidden = e.id != 'm_' + page;
+}
+
+// Makes a place ready to be seen beside the open one.
+export function prepare([key, page]) {
+  if (key != 'mach') return;
+  if (tab != 'mach') {
+    $('menu').hidden = !!page;
+    $('subs').hidden = !page;
+  }
+  if (page) choosePage(page);
+}
+
+// Ends the movements of taps, before a finger moves the pages.
+export function calm() {
+  for (const element of [...TAB_ORDER.map($), $('menu'), $('tiles'), ...document.querySelectorAll('.sub')]) {
+    stopSlideIn(element);
+    unleave(element);
+  }
 }
 
 // Opens a tab, and for the settings one of their pages.
 // direction is given when the browser went back (-1) or forward (1): then the history is left alone.
 export function show(key, page = '', direction = 0) {
   if (machine.setup != null && key != 'setup') return;
+  if (direction && key == tab && page == sub) return;      // a swipe was here before the browser
+  beforeShow.now();
   const main = document.querySelector('main');
   const was = tab;
   const wasSub = sub;
@@ -92,19 +136,10 @@ export function show(key, page = '', direction = 0) {
     old.leaveTimer = setTimeout(() => unleave(old), 200);
   }
 
-  $('setup').hidden = key != 'setup';
   tab = key;
   sub = key == 'mach' ? page : '';
-  for (const name in TABS) {
-    $(name).hidden = name != key && !$(name).classList.contains('out_');
-    $('t_' + name).setAttribute('aria-selected', name == key);
-  }
   unleave($(key), true);
-  if (key == 'mach') {
-    $('menu').hidden = !!sub;
-    $('subs').hidden = !sub;
-    for (const e of document.querySelectorAll('.sub')) e.hidden = e.id != 'm_' + sub;
-  }
+  arrange();
   main.scrollTop = 0;
   if (!first && (was != key || wasSub != sub)) {
     if (key == 'mach') {
@@ -131,12 +166,22 @@ function unleave(section, stay) {
 // Every place is one step in the history of the browser, so back and forward work with its own buttons too.
 // Below a page of the settings there is always Settings itself.
 let step = history.state && history.state.step || 0;
-const places = [];               // step -> address, to know what lies ahead
+let places = [];                 // step -> address, to know what lies ahead and behind
+try {
+  if (step) places = JSON.parse(sessionStorage.places) || [];
+} catch (e) {
+  // this browser keeps nothing: only what was opened since then is known
+}
 
 function put(hash, replace) {
   history[(replace ? 'replace' : 'push') + 'State']({ step: replace ? step : ++step }, '', hash);
   if (!replace) places.length = Math.min(places.length, step);
   places[step] = hash;
+  try {
+    sessionStorage.places = JSON.stringify(places);
+  } catch (e) {
+    // see above
+  }
 }
 
 function visit(key, first, fromHistory) {
@@ -150,9 +195,9 @@ function visit(key, first, fromHistory) {
   put(hash, first);
 }
 
-// The tab and the page that the address names.
-export function placeInAddress() {
-  const [name, page] = location.hash.slice(1).split('/');
+// The tab and the page that an address names.
+export function placeInAddress(hash = location.hash) {
+  const [name, page] = hash.slice(1).split('/');
   return [TABS[name] ? name : 'sort', name == 'mach' && SETTINGS[page] ? page : ''];
 }
 
@@ -160,18 +205,31 @@ export function back() {
   if (step > 0) history.back();
 }
 
-// A swipe with one finger, to the left (1) or to the right (-1). In the settings it goes through the menu
-// and its pages first, on the way that the browser keeps. Everywhere else it goes to the next tab.
-export function swipeTo(direction) {
-  if (sub) {
-    if (direction < 0) back();
-    else history.forward();
-  } else if (tab == 'mach' && direction > 0 && (places[step + 1] || '').startsWith('#mach/')) {
-    history.forward();
+// What a swipe brings in from the right (1) or from the left (-1): { place: [tab, page], delta: steps in the history, 0 for a new one },
+// or null. One finger goes through the menu of the settings and its pages first, on the way that the browser keeps,
+// and everywhere else to the next tab. Two fingers always go back and forward.
+export function neighbour(way, fingers) {
+  const stepped = delta => places[step + delta] ? { place: placeInAddress(places[step + delta]), delta } : null;
+  if (fingers > 1) return stepped(way);
+  if (sub) return way > 0 ? stepped(1) : { place: ['mach', ''], delta: step > 0 ? -1 : 0 };
+  if (tab == 'mach' && way > 0 && (places[step + 1] || '').startsWith('#mach/')) return stepped(1);
+  const next = TAB_ORDER[TAB_ORDER.indexOf(tab) + way];
+  return next ? { place: [next, ''], delta: 0 } : null;
+}
+
+// A finger has brought this place in: it is open from now on. panes.js does the movement.
+export function arrive({ place: [key, page], delta }) {
+  tab = key;
+  sub = page;
+  arrange();
+  mark();
+  if (delta) {
+    step += delta;
+    history.go(delta);
   } else {
-    const next = TAB_ORDER[TAB_ORDER.indexOf(tab) + direction];
-    if (next) show(next);
+    visit(key, false, 0);
   }
+  if (onShow[key] && !onPeek[key]) onShow[key]();
 }
 
 // The browser went back or forward. Gives the direction: -1 back, 1 forward.

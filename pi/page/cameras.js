@@ -5,6 +5,7 @@ import { $, write } from './dom.js';
 import { busy, machine } from './machine.js';
 import { sub, tab } from './tabs.js';
 
+let seen = 0;                     // when there was last a picture, or nobody who looked
 let bright = false;               // the brightened pictures on the page Test parts are open
 
 export function showBright(on) {
@@ -40,9 +41,10 @@ export function lookAtCameras() {
       picture.src = '/cam/' + camera + '?' + (bright ? 'bright=1&' : '') + Date.now();
     }
   }
+  if (live || !here || off) seen = Date.now();
   if (!here) return;
   // only the pictures, and words only when there are none to come
-  const trouble = live ? '' : off ? 'The cameras are off while the machine does this.' : machine.eye || '';
+  const trouble = live ? '' : off ? 'The cameras are off while the machine does this.' : machine.eye || (Date.now() - seen > 4000 ? 'Starting the cameras' : '');
   const line = $(bright ? 'tmsg' : 'cmsg');
   line.hidden = !trouble;
   write(line, trouble);

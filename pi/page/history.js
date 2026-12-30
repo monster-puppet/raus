@@ -57,6 +57,7 @@ function collected(batch) {
   return [[make('small', { className: 'dat' }, about, ...links), ...(d.checked ? [said] : [])], [form]];
 }
 
+let shown = '';                   // what the list was made from
 export async function loadHistory() {
   let batches = [];
   try {
@@ -64,6 +65,9 @@ export async function loadHistory() {
   } catch (e) {
     // no answer: the list stays empty
   }
+  const news = JSON.stringify(batches);
+  if (news == shown) return;                                // nothing new: the list stays as it is
+  shown = news;
   $('none').hidden = batches.length > 0;
   $('list').replaceChildren(...batches.map((batch, i) => {
     const end = batch.finished == 'yes' ? '' : batch.finished == 'failed' ? 'did not finish' : 'stopped';

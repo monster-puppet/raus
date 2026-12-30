@@ -1,5 +1,11 @@
 # Changes
 
+## 2.7.0
+- Swiping: the page follows your finger, with the next one beside it. Let go, and it goes on or springs back. You can catch it while it still moves
+- Scrolling no longer waits for the rest of the page. On the touchscreen, a page that is pulled past its top or its end springs back
+- Buttons give way as soon as a finger is on them
+- A camera that does not answer is named, with what to check, after a few seconds. Before, the tab Cameras stayed empty, and a job could wait forever
+
 ## 2.6.1
 - New versions are found within about a minute
 - The choice in Settings > Firmware is now called Automatic updates

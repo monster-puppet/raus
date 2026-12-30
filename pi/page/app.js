@@ -12,7 +12,7 @@ import { drawSetup, startSetup } from './setup.js';
 import { drawChoice, drawNext, drawNoContact, drawNumbers, drawStage, drawWarnings, startSorting } from './sorting.js';
 import { feed, startStream } from './stream.js';
 import { startSwipes } from './swipe.js';
-import { historyMoved, onShow, placeInAddress, show, startTabs, sub } from './tabs.js';
+import { historyMoved, onPeek, onShow, placeInAddress, show, startTabs, sub } from './tabs.js';
 import { lookForUpdate, startUpdate } from './update.js';
 import { pollNet, startWifi } from './wifi.js';
 
@@ -56,7 +56,7 @@ redraw.connections = () => {
 };
 
 // more to do when a tab opens
-onShow.hist = loadHistory;
+onShow.hist = onPeek.hist = loadHistory;
 onShow.con = pollLink;
 onShow.mach = () => {
   pollNet();

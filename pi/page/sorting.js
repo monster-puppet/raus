@@ -81,7 +81,8 @@ export function drawStage(working, batch, sorting) {
   say($('sub'), subline(working, sorting));
   document.querySelector('.stage .tx').classList.toggle('up', !!(sorting && batch));
   document.querySelector('.stage').classList.toggle('live', sorting);
-  document.title = (machine.virtual ? 'Pretend machine, ' : '') + 'RAUS';
+  const title = (machine.virtual ? 'Pretend machine, ' : '') + 'RAUS';
+  if (document.title != title) document.title = title;
   $('stop').hidden = !working;
   $('ask').hidden = !machine.question;
   if (machine.question) write($('ask').children[1], machine.question);

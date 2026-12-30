@@ -1,21 +1,30 @@
-// Swipes: one finger goes to the next tab, or through the pages of the settings, two fingers go back (to the right) and forward (to the left).
-// It counts when the fingers leave, so a late second finger is no problem.
+// What fingers do on the page besides tapping and scrolling. Sideways, the pages follow the finger:
+// one finger goes to the next tab, or through the pages of the settings, two fingers go back (to the right) and forward (to the left).
+// And whatever can be tapped gives way as soon as a finger is on it.
 import { $ } from './dom.js';
 import { machine, ownScreen } from './machine.js';
-import { back, swipeTo } from './tabs.js';
+import { begin, follow, grab, release, useFingers } from './panes.js';
+import { startPull } from './pull.js';
+import { Speed } from './spring.js';
 
 // where a finger that moves sideways means something else
 const OWN = 'input,select,textarea,label.s,.strip,#kbd,video[controls]';
+const FIRST = 8;                  // pixels after which it is clear whether a finger goes sideways
+const SLACK = 15;                 // and what the browser keeps to itself before it tells of a movement
 
-// The swipe that is under way: { fingers, began, sideways }.
+// The swipe that is under way: { fingers, base, caught, sideways, speed }.
 // A finger: where it came down (startX, startY), how far it has moved (x, y),
 // and how far the first finger had moved when this one came down (firstX, firstY).
+// base: how far the pages were when the fingers had not moved yet.
 let swipe = null;
+let pressed = null;               // the button under the finger
+let swallow = 0;                  // until when a tap does not count, because the finger only stopped a movement
 
 const zoomed = () => window.visualViewport && visualViewport.scale > 1.1;
 const closed = () => machine.setup != null
   || document.body.classList.contains('kb')
   || ['sheet', 'dark', 'count', 'bye'].some(id => !$(id).hidden);
+const own = target => target.closest && target.closest(OWN);
 
 // Sideways belongs to us and not to the browser, which would go back by itself.
 // No zoom on the machine, because two fingers would zoom a little on every swipe.
@@ -31,9 +40,9 @@ function listen(type, act, passive = true) {
 }
 
 // Two fingers that move apart are a zoom and no swipe.
-function apart(fingers) {
+function apart(fingers, least = 12) {
   const [a, b] = fingers;
-  return Math.hypot(a.x - b.x - b.firstX, a.y - b.y - b.firstY) > Math.max(12, Math.abs(b.x) * .6);
+  return Math.hypot(a.x - b.x - b.firstX, a.y - b.y - b.firstY) > Math.max(least, Math.abs(b.x) * .6);
 }
 
 function track(event) {
@@ -46,25 +55,74 @@ function track(event) {
   }
 }
 
+// How far all fingers have moved sideways, taken together.
+function middle() {
+  const fingers = Object.values(swipe.fingers);
+  return fingers.reduce((sum, finger) => sum + finger.x, 0) / fingers.length;
+}
+
+// Ends the swipe without a decision: the open page goes back to its place.
+function giveUp() {
+  if (swipe && (swipe.sideways || swipe.caught)) release(0, false);
+  swipe = null;
+}
+
+function press(target) {
+  letUp();
+  pressed = target.closest && target.closest('button:not(:disabled),a[href]');
+  if (pressed) pressed.classList.add('tap_');
+}
+
+// later: a quick tap has to be seen too
+function letUp(later) {
+  const button = pressed;
+  pressed = null;
+  if (!button) return;
+  if (later) setTimeout(() => button != pressed && button.classList.remove('tap_'), 90);
+  else button.classList.remove('tap_');
+}
+
 export function startSwipes() {
   claimSideways();
   if (ownScreen) document.documentElement.style.userSelect = 'none';       // a finger scrolls, it never marks text
   if (window.visualViewport) visualViewport.addEventListener('resize', claimSideways);
+  startPull(event => !closed() && !own(event.target));
 
   listen('touchstart', event => {
-    if (event.touches.length == event.changedTouches.length) swipe = { fingers: {}, began: event.timeStamp };
+    const alone = event.touches.length == event.changedTouches.length;
+    if (alone) {
+      giveUp();
+      press(event.target);
+      swipe = { fingers: {}, base: 0 };
+    }
     if (!swipe) return;
     for (const touch of event.changedTouches) {
       // On a phone the edges belong to the browser, which goes back from there.
       const atEdge = !ownScreen && (touch.clientX < 24 || touch.clientX > innerWidth - 24);
-      if (closed() || zoomed() || touch.target.closest && touch.target.closest(OWN) || atEdge) {
-        swipe = null;
+      if (closed() || zoomed() || own(touch.target) || atEdge) {
+        giveUp();
         return;
       }
       const first = Object.values(swipe.fingers)[0] || { x: 0, y: 0 };
+      const far = swipe.base + (alone ? 0 : middle());
       swipe.fingers[touch.identifier] = { startX: touch.clientX, startY: touch.clientY, x: 0, y: 0, firstX: first.x, firstY: first.y };
+      swipe.base = far - middle();                          // the pages do not jump when a finger comes along
+      swipe.speed = new Speed();
+      swipe.speed.add(event.timeStamp, middle());
     }
-    if (event.touches.length > 2) swipe = null;
+    if (event.touches.length > 2) return giveUp();
+    if (alone) {
+      const far = grab();
+      if (far != null) {
+        swipe.caught = true;
+        swipe.base = far;
+        if (Math.abs(far) > 4) {
+          swallow = event.timeStamp + 700;
+          letUp();
+        }
+      }
+    }
+    useFingers(event.touches.length, !swipe.sideways);
   });
 
   listen('touchmove', event => {
@@ -72,39 +130,48 @@ export function startSwipes() {
     if (!swipe) return;
     const fingers = Object.values(swipe.fingers);
     if (!swipe.sideways) {
-      for (const finger of fingers) {
-        if (Math.hypot(finger.x, finger.y) > 12) {
-          if (Math.abs(finger.y) > Math.abs(finger.x)) {
-            swipe = null;
-            return;
-          }
-          swipe.sideways = true;
-        }
-      }
+      const clear = fingers.find(finger => Math.hypot(finger.x, finger.y) > FIRST);
+      if (!clear) return;
+      letUp();
+      if (Math.abs(clear.y) > Math.abs(clear.x)) return giveUp();
+      swipe.sideways = true;
+      swipe.base -= Math.max(-SLACK, Math.min(SLACK, middle()));                // they start from where they are
+      begin();
     }
+    if (fingers.length > 1 && !ownScreen && apart(fingers, 30)) return giveUp();
+    swipe.speed.add(event.timeStamp, middle());
+    follow(swipe.base + middle());
     // On a phone: fingers that move apart zoom as always, fingers that move together do not zoom a little by accident.
-    if (fingers.length > 1 && swipe.sideways && event.cancelable && !ownScreen && !apart(fingers)) event.preventDefault();
+    if (fingers.length > 1 && event.cancelable && !ownScreen && !apart(fingers)) event.preventDefault();
   }, ownScreen);
 
+  // The browser scrolls with this finger, so it is not ours. Two fingers it takes for a zoom before that is clear: see touchmove.
+  listen('pointercancel', event => {
+    if (event.pointerType != 'touch') return;
+    letUp();
+    if (!swipe || Object.keys(swipe.fingers).length < 2) giveUp();
+  });
+
   listen('touchcancel', () => {
-    swipe = null;
+    letUp();
+    giveUp();
   });
 
   listen('touchend', event => {
+    letUp(true);
     track(event);
-    const ended = swipe;
+    if (!swipe) return;
+    const fingers = Object.values(swipe.fingers);
+    if (!swipe.sideways || closed() || fingers.length > 1 && apart(fingers)) return giveUp();
+    const speed = swipe.speed.at(event.timeStamp);
     swipe = null;
-    if (!ended || closed() || event.timeStamp - ended.began > 1000) return;
-    const fingers = Object.values(ended.fingers);
-    const two = fingers.length > 1;
-    const x = fingers.reduce((sum, finger) => sum + finger.x, 0) / fingers.length;
-    const clear = fingers.every(finger => finger.x * x > 0 && Math.abs(finger.x) > (two ? 45 : 70) && Math.abs(finger.x) > 2 * Math.abs(finger.y));
-    if (!clear || two && apart(fingers)) return;
-    if (two) {
-      if (x > 0) back();
-      else history.forward();
-      return;
-    }
-    swipeTo(x < 0 ? 1 : -1);
+    release(speed, true);
   });
+
+  addEventListener('click', event => {
+    if (event.timeStamp > swallow) return;
+    swallow = 0;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
 }
