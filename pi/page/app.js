@@ -12,8 +12,8 @@ import { drawSetup, startSetup } from './setup.js';
 import { drawChoice, drawNext, drawNoContact, drawNumbers, drawStage, drawWarnings, startSorting } from './sorting.js';
 import { feed, startStream } from './stream.js';
 import { startSwipes } from './swipe.js';
-import { historyMoved, onShow, placeInAddress, show, startTabs } from './tabs.js';
-import { startUpdate } from './update.js';
+import { historyMoved, onShow, placeInAddress, show, startTabs, sub } from './tabs.js';
+import { lookForUpdate, startUpdate } from './update.js';
 import { pollNet, startWifi } from './wifi.js';
 
 let drawn = false;                // the machine has answered at least once
@@ -61,6 +61,10 @@ onShow.con = pollLink;
 onShow.mach = () => {
   pollNet();
   loadCollected();
+  if (sub == 'soft') {
+    lookForUpdate();
+    pollLink();
+  }
 };
 
 startTabs();

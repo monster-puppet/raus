@@ -273,6 +273,17 @@ def run(command, **more):
 
 
 system.screen.subprocess = types.SimpleNamespace(run=run, TimeoutExpired=TimeoutError)
+from system.screen import real_touch
+with tempfile.TemporaryDirectory() as desk:
+    ok('no desktop settings: nothing happens', real_touch(desk) is False and not os.listdir(desk))
+    line = '<touch deviceName="A (USB 3-1)" mapToOutput="HDMI-A-1" mouseEmulation="%s"/>\n<mouse mouseEmulation="yes"/>'
+    with open(os.path.join(desk, 'rc.xml'), 'w', encoding='utf-8') as f:
+        f.write(line % 'yes')
+    real_touch(desk)
+    with open(os.path.join(desk, 'rc.xml'), encoding='utf-8') as f:
+        ok('a finger on the touchscreen is no mouse, and nothing else changes', f.read() == line % 'no')
+    ok('and only once', real_touch(desk) is False)
+
 screen = system.Screen()
 screen.inputs = folder + '/none*'
 screen.off()

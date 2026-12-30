@@ -1,5 +1,9 @@
 # Changes
 
+## 2.4.1
+- Settings > Firmware looks for a new version by itself when you open it
+- Touchscreen: a finger scrolls and swipes again. The desktop of the Raspberry Pi had turned it into a mouse, which marked text instead
+
 ## 2.4.0
 - New: Settings > Test parts. Switches the light on and off, opens each valve once and runs the compressor for 3 seconds. It works without cameras and before the machine is calibrated
 

@@ -22,8 +22,11 @@ def main():
     sys.setswitchinterval(0.001)                           # the page must never make a puff late
     from control.control import Control
     from control.server import serve
+    from system.screen import real_touch
     control = Control(virtual)
     server = serve(control)
+    if not virtual:
+        real_touch()
     print(f'Open http://localhost:{PORT}' + (' (pretend machine)' if virtual else ' on this screen'), flush=True)
     api = None
     if virtual and '--alone' not in sys.argv:              # without the launcher: the connection program comes along

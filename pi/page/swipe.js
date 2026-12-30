@@ -48,6 +48,7 @@ function track(event) {
 
 export function startSwipes() {
   claimSideways();
+  if (ownScreen) document.documentElement.style.userSelect = 'none';       // a finger scrolls, it never marks text
   if (window.visualViewport) visualViewport.addEventListener('resize', claimSideways);
 
   listen('touchstart', event => {

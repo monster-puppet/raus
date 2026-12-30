@@ -7,6 +7,12 @@ export function startUpdate() {
   $('vck').onclick = () => postLink('check');
 }
 
+// The page Firmware was opened: look for a new version by itself, as soon as the connection program answers.
+let wanted = false;
+export function lookForUpdate() {
+  wanted = true;
+}
+
 function words(update) {
   if (update.work == 'check') return 'Looking for updates…';
   if (update.error) return update.error;
@@ -20,6 +26,10 @@ function words(update) {
 
 // update: what the connection program knows about versions.
 export function drawUpdate(update) {
+  if (wanted) {
+    wanted = false;
+    if (update.able && !update.work) postLink('check');
+  }
   write($('ver'), 'Version ' + update.version);
   $('vck').disabled = !!update.work || !update.able;
   write($('vtx'), words(update));

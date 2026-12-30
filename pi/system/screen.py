@@ -6,10 +6,30 @@ worse than one that glows.
 """
 import glob
 import os
+import re
 import select
 import subprocess
 import threading
 import time
+
+
+def real_touch(folder='~/.config/labwc'):
+    """Raspberry Pi OS turns every finger into a mouse: then a finger that should scroll marks text, and swipes do nothing.
+    Switches that off for this user. True if something was changed."""
+    path = os.path.join(os.path.expanduser(folder), 'rc.xml')
+    try:
+        with open(path, encoding='utf-8') as f:
+            before = f.read()
+        after = re.sub(r'(<touch\b[^>]*\bmouseEmulation=)(["\'])yes\2', r'\1\2no\2', before)
+        if after == before:
+            return False
+        with open(path + '.new', 'w', encoding='utf-8') as f:
+            f.write(after)
+        os.replace(path + '.new', path)
+        Screen._run(('pkill', '-HUP', '-u', str(os.getuid()), '-x', 'labwc'))        # the desktop reads its settings again
+        return True
+    except (OSError, ValueError, AttributeError):
+        return False                                       # no such desktop: nothing to do
 
 
 class Screen:
