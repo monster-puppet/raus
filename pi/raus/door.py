@@ -25,7 +25,7 @@ DAY = 86400
 # What an approved phone may fetch from the sorting program, and which of its buttons it may press.
 PAGES = ('/state', '/history', '/teach', '/removed', '/net', '/net/wifi.png', '/net/page.png', '/collected')
 BUTTONS = ('/start', '/stop', '/answer', '/settings', '/trays', '/profile', '/taught', '/choose', '/pretend', '/setup', '/power',
-           '/net', '/prefs', '/screen', '/collected', '/checked', '/test')
+           '/net', '/prefs', '/screen', '/collected', '/checked', '/test', '/used')
 
 # Every answer tells the browser to trust nothing but this machine itself.
 RULE = ("default-src 'self'; script-src 'self'{inside}; style-src 'self' 'unsafe-inline'; "
@@ -194,7 +194,7 @@ class Door:
             if path == '/start':                           # a phone starts like every remote start: with a countdown that shows its name
                 said = {key: said[key] for key in ('job', 'batch', 'profile', 'name', 'force') if key in said}
                 said['by'] = phone.name
-            if path != '/trays':                           # trying out the trays sends this many times a second
+            if path not in ('/trays', '/used'):            # these two come by themselves, again and again
                 self.db.note(phone.name, f"{path[1:]} {said.get('job') or ''}".strip())
             return web.json_response(await self.api.sorter.ask('POST', path, said))
         raise No(404, 'not_found', 'Unknown address.')

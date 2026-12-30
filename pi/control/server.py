@@ -6,6 +6,7 @@ services come in through the connection program (api.py), which checks who they 
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,7 +18,7 @@ from .control import WHY
 
 JOBS = ('sort', 'calibrate', 'colour', 'teach', 'trays', 'check')
 WISHES = ('stop', 'answer', 'settings', 'trays', 'profile', 'setup', 'power', 'prefs', 'screen', 'net', 'taught', 'choose', 'pretend',
-          'collected', 'checked', 'test')
+          'collected', 'checked', 'test', 'used')
 LONGEST_WISH = 4000                    # bytes
 PAGE_FILE = re.compile(r'[a-z0-9_-]+\.(css|js)')
 KINDS = dict(css='text/css; charset=utf-8', js='text/javascript; charset=utf-8')
@@ -133,7 +134,12 @@ class Page(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Connection', 'close')
         self.end_headers()
-        collected.pack(batch, self.wfile)
+        self.control.sending += 1
+        try:
+            collected.pack(batch, self.wfile)
+        finally:
+            self.control.sending -= 1
+            self.control.touched = time.monotonic()
 
     def code_picture(self, wifi):
         """The QR codes of the machine's own Wi-Fi: one to join it, one that opens its page."""
@@ -200,6 +206,8 @@ class Page(BaseHTTPRequestHandler):
             return self.out(dict(error='not allowed'), code=403)
         try:
             wish = json.loads(body or b'{}')
+            if self.path != '/screen' or wish.get('on') is True:           # the screen goes dark by itself
+                self.control.touched = time.monotonic()
             if self.path.startswith('/link/'):
                 answer, code = pass_on('POST', self.path, body)
                 return self.out(answer, code=code)
@@ -231,6 +239,9 @@ class Page(BaseHTTPRequestHandler):
 
     def wish_trays(self, wish):
         self.control.set_trays(wish['v'])
+
+    def wish_used(self, wish):
+        """Somebody touches a page without asking for anything. do_POST has noted it."""
 
     def wish_test(self, wish):
         return self.control.test(wish)

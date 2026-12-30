@@ -1,5 +1,10 @@
 # Changes
 
+## 2.6.0
+- New: Settings > Firmware > Install new versions by themselves. Switched on, the machine installs every new version without asking, when nobody has used it for five minutes and nothing is running. A version that did not work is not tried again. It is off unless you switch it on
+- The machine looks for a new version sooner after the start, and again after five minutes if GitHub could not be reached
+- A dark screen stays dark when the programs start again
+
 ## 2.5.0
 - Settings > Test parts shows the pictures of both cameras brightened, for looking and aiming. Sorting still uses the dark pictures, with their short exposure
 - The tab Cameras shows only the two pictures, next to each other and as large as the screen allows

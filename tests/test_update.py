@@ -42,7 +42,7 @@ def public_of(key):
 
 OUR_KEY = ed25519.Ed25519PrivateKey.generate()
 ENV = dict(os.environ, RAUS_DATA=os.path.join(WORK, 'data'), RAUS_PORTS=','.join(map(str, PORTS)),
-           RAUS_UPDATE_URL=f'http://127.0.0.1:{GITHUB_PORT}/', RAUS_UPDATE_KEY=public_of(OUR_KEY), RAUS_WAIT='25', RAUS_CALM='4')
+           RAUS_UPDATE_URL=f'http://127.0.0.1:{GITHUB_PORT}/', RAUS_UPDATE_KEY=public_of(OUR_KEY), RAUS_WAIT='25', RAUS_CALM='4', RAUS_QUIET='4')
 
 
 def ask(path, wish=None):
@@ -212,6 +212,42 @@ try:
     release('9.3.1')
     ask('/link/check', {})
     ok('the real release then replaces the trial version', (update()['found'] or {}).get('version') == '9.3.1', update())
+
+    # ---- without asking
+    time.sleep(6)
+    ok('switched off: a new version waits for the owner', running_version().startswith('9.3.1-dev') and update()['auto'] is False, update())
+    ask('/start', dict(job='sort'))
+    until(lambda: ask('/state').get('state') == 'running', 20, 0.2)
+    ask('/link/auto', dict(on=True))
+    time.sleep(7)
+    ok('switched on: not while it sorts', update()['auto'] and update()['work'] is None and running_version().startswith('9.3.1-dev'), update())
+    ask('/stop', {})
+    until(lambda: ask('/state').get('state') == 'idle', 40, 0.3)
+    for _ in range(7):
+        ask('/used', {})
+        time.sleep(1)
+    ok('and not while somebody uses the page', update()['work'] is None and running_version().startswith('9.3.1-dev'), update())
+    ask('/screen', dict(on=False))
+    ok('then it installs by itself what was found before', until(lambda: running_version() == '9.3.1', 40, 0.3))
+    ok('says so, and the screen is still dark', until(lambda: update().get('itself') and not update()['trial'], 40, 0.3)
+       and ask('/state')['dark'], (update(), ask('/state').get('dark')))
+    ok('the choice is kept', update()['auto'] is True)
+
+    release('9.4.0', key=ed25519.Ed25519PrivateKey.generate())
+    ask('/link/check', {})
+    time.sleep(7)
+    ok('a wrong signature is refused here too', update()['found'] is None and running_version() == '9.3.1', update())
+
+    release('9.4.0', change=DOES_NOT_START)
+    ask('/link/check', {})
+    until(lambda: 'did not work' in (update().get('note') or ''), 80, 0.3)
+    ok('a version that does not start: goes back', running_version() == '9.3.1', update())
+    ask('/link/check', {})
+    time.sleep(8)
+    ok('and is not tried a second time', update()['found']['failed'] and update()['work'] is None and running_version() == '9.3.1', update())
+    release('9.5.0')
+    ask('/link/check', {})
+    ok('but the next one is', until(lambda: running_version() == '9.5.0', 40, 0.3))
 
     # ---- the launcher itself
     sys.path.insert(0, MACHINE)

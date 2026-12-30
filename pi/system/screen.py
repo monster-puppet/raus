@@ -32,13 +32,23 @@ def real_touch(folder='~/.config/labwc'):
         return False                                       # no such desktop: nothing to do
 
 
+def this_start():
+    """A name for the time since the Pi was switched on. Empty on a PC."""
+    try:
+        with open('/proc/sys/kernel/random/boot_id', encoding='ascii') as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+
+
 class Screen:
     # two ways to switch a screen off and on again: under Wayland and under X
     WAYS = ((('wlopm', '--off', '*'), ('wlopm', '--on', '*')),
             (('xset', 'dpms', 'force', 'off'), ('xset', 'dpms', 'force', 'on')))
 
-    def __init__(self, virtual=False):
+    def __init__(self, virtual=False, note=None):
         self.virtual = virtual
+        self.note = note                       # the file that says the screen is dark, for this program when it starts again
         self.dark = False
         self.inputs = '/dev/input/event*'      # where Linux reports touches
         self._way = None                       # the way that worked for switching off
@@ -51,11 +61,35 @@ class Screen:
         except Exception:
             return False
 
+    def _write_down(self, dark):
+        try:
+            if self.note and dark:
+                with open(self.note, 'w', encoding='ascii') as f:
+                    f.write(this_start())
+            elif self.note and os.path.exists(self.note):
+                os.remove(self.note)
+        except OSError:
+            pass                                           # the screen itself is more important
+
+    def resume(self):
+        """This program was started again, for example by an update: the screen stays dark if it was.
+        Not after the Pi was switched on: then somebody is there."""
+        try:
+            with open(self.note, encoding='ascii') as f:
+                same = f.read() == this_start()
+        except (OSError, ValueError, TypeError):
+            return
+        if same:
+            self.off()
+        else:
+            self._write_down(False)
+
     def off(self):
         with self._lock:
             if self.dark:
                 return
             self.dark = True
+            self._write_down(True)
         if self.virtual:
             return
         touches = []
@@ -99,6 +133,7 @@ class Screen:
             if not self.dark:
                 return
             self.dark = False
+            self._write_down(False)
         if self._way:
             self._run(self._way[1])
             self._way = None

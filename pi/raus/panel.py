@@ -86,6 +86,10 @@ class Panel:
         elif what == 'install':
             await self.update.install(wish.get('version'))
             self.db.note(who.name, f"Install {wish.get('version')}")
+        elif what == 'auto':
+            on = wish.get('on') is True
+            self.update.let(on)
+            self.db.note(who.name, 'Install new versions by themselves: ' + ('on' if on else 'off'))
         elif what == 'connect':
             await self.gate.call(address(wish.get('address'), self.virtual))
         elif what == 'close':

@@ -283,6 +283,8 @@ with tempfile.TemporaryDirectory() as desk:
     with open(os.path.join(desk, 'rc.xml'), encoding='utf-8') as f:
         ok('a finger on the touchscreen is no mouse, and nothing else changes', f.read() == line % 'no')
     ok('and only once', real_touch(desk) is False)
+    ok('the desktop is told once', os.name == 'nt' or [command[0] for command in commands] == ['pkill'], commands)
+    del commands[:]
 
 screen = system.Screen()
 screen.inputs = folder + '/none*'
@@ -316,5 +318,21 @@ if os.name != 'nt':
     del commands[:]
     screen.off()
     ok('woken while it was going off: it is on', not screen.dark and [command[-1] for command in commands if command[0] in works] == ['off', 'on'], commands)
+system.screen.subprocess.run = run
+note = os.path.join(folder, 'dark')
+before = system.Screen(True, note)
+before.off()
+after = system.Screen(True, note)
+after.resume()
+ok('the program starts again: a dark screen stays dark', after.dark)
+after.on()
+again = system.Screen(True, note)
+again.resume()
+ok('and one that was on stays on', not again.dark and not os.path.exists(note))
+again.off()
+system.screen.this_start = lambda: 'the Pi was switched on again'
+again = system.Screen(True, note)
+again.resume()
+ok('after switching the Pi on it is bright', not again.dark and not os.path.exists(note))
 shutil.rmtree(folder, ignore_errors=True)
 ok.end()

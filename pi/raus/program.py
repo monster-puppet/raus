@@ -35,6 +35,7 @@ class Program:
         self.links = Links(self.api, test=virtual)
         self.gate = Gate(self.api, self.links)
         self.update = Update(self.api, virtual)
+        self.update.gate = self.gate
         self.api.version = self.update.version
         self.sockets = {}                                  # for each app at home: its open connections for events
         self.panel = Panel(self)
@@ -56,6 +57,7 @@ class Program:
         jobs = [asyncio.create_task(self.api.watch.run())]
         if self.update.able:
             jobs.append(asyncio.create_task(self.update.hourly()))
+            jobs.append(asyncio.create_task(self.update.by_itself()))
         print(f'Connections: https://localhost:{HTTPS}', flush=True)
         try:
             while True:

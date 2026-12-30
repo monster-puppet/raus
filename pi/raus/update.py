@@ -1,4 +1,5 @@
-"""Looks for new software on GitHub and installs it, only if it carries the right signature and only when the owner says so."""
+"""Looks for new software on GitHub and installs it, only if it carries the right signature.
+It waits for the owner to say so, unless the owner has allowed it to install new versions by itself."""
 import asyncio
 import base64
 import hashlib
@@ -20,6 +21,8 @@ from .rules import No
 KEY = 'SQUh96f4JXfTqARLcpVtBQX+5gLqG+wBf89BaVAcK80='
 HOME = 'https://github.com/monster-puppet/raus/releases/latest/download/'
 TOP = os.path.dirname(where.HERE)                          # the folder of the whole software
+QUIET = 300                                                # seconds without anybody using the machine before it installs by itself
+UNREACHABLE = 'GitHub could not be reached.'
 MOST = 50_000_000                                          # bytes: no release is bigger than this
 
 
@@ -60,6 +63,9 @@ class Update:
         self.home = os.environ.get('RAUS_UPDATE_URL', HOME) if test else HOME
         self.key = os.environ.get('RAUS_UPDATE_KEY', KEY) if test else KEY
         self.test = test and self.home != HOME
+        self.quiet = float(os.environ.get('RAUS_QUIET', QUIET)) if test else QUIET
+        self.gate = None                                   # where phones and apps ask to be let in: program.py puts it here
+        self.tried = None                                  # the version that could not be fetched or unpacked: not again before the next look
         self.lock = asyncio.Lock()
         self.work = None
         self.error = None
@@ -81,7 +87,9 @@ class Update:
         if found:
             found = dict(version=found['version'], notes=found['notes'], date=found.get('date'),
                          failed=found['version'] in (state.get('failed') or []))
-        return dict(version=self.version, found=found, checked=self.db.get('checked'), work=self.work, error=self.error,
+        itself = self.db.get('by_itself') or {}            # the version that was installed without asking, and when
+        return dict(version=self.version, auto=self.db.get('auto_update') is True,
+                    itself=itself.get('at') if itself.get('version') == self.version else None, found=found, checked=self.db.get('checked'), work=self.work, error=self.error,
                     note=state.get('note'), trial=bool(state.get('trial')), able=self.able)
 
     async def fetch(self, url, most):
@@ -107,6 +115,7 @@ class Update:
         async with self.lock:
             self.work = 'check'
             self.error = None
+            self.tried = None
             try:
                 await self._check()
             except No as no:
@@ -114,7 +123,7 @@ class Update:
                 self.error = None if nothing_yet else no.text
                 self.db.set('checked', time.time() if nothing_yet else self.db.get('checked'))
             except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
-                self.error = 'GitHub could not be reached.'
+                self.error = UNREACHABLE
             finally:
                 self.work = None
 
@@ -139,16 +148,50 @@ class Update:
 
     async def hourly(self):
         """Looks about once an hour, the first time a little while after the start."""
-        await asyncio.sleep(random.uniform(20, 120))
+        await asyncio.sleep(random.uniform(15, 45))
         while True:
             try:
                 await self.check()
             except No:
                 pass
-            await asyncio.sleep(3600 * random.uniform(0.9, 1.1))
+            wait = 300 if self.error == UNREACHABLE else 3600                  # after the start the Wi-Fi may need a while
+            await asyncio.sleep(wait * random.uniform(0.9, 1.1))
+
+    # ---- without asking
+    def let(self, on):
+        """The owner's choice: may it install new versions by itself?"""
+        self.db.set('auto_update', on)
+
+    def undisturbed(self):
+        """Nobody would notice now if the programs started again."""
+        state = self.api.state
+        if not state or self.api.busy() or state.get('question') or state.get('setup') is not None or state.get('lesson'):
+            return False
+        if state.get('leaving') or state.get('resting') or state.get('quiet', 0) < self.quiet:
+            return False
+        if self.gate and self.gate.busy():
+            return False
+        return all(time.time() - row['created'] > self.quiet for row in self.api.queue())      # a new batch in the queue starts soon
+
+    async def by_itself(self):
+        """If the owner has allowed it: installs what was found, as soon as nobody is using the machine."""
+        while True:
+            await asyncio.sleep(1 if self.test else 20)
+            try:
+                found = self.show()['found']
+                if self.db.get('auto_update') is not True or not found or found['failed'] or found['version'] == self.tried:
+                    continue
+                if self.lock.locked() or not self.undisturbed():
+                    continue
+                await self.install(found['version'], by_itself=True)
+            except No:
+                pass                                       # not now: soon again
+            except Exception as error:
+                print('update by itself:', type(error).__name__, error, flush=True)
+
 
     # ---- installing
-    async def install(self, version):
+    async def install(self, version, by_itself=False):
         """Fetches, checks and unpacks the version that was found.
 
         Then the launcher changes over, watches the new version, and goes back if it does not work.
@@ -167,9 +210,9 @@ class Update:
             raise No(409, 'busy', 'Wait until the machine has finished.')
         if self.lock.locked():
             raise No(409, 'busy', 'Already working on it.')
-        self.job = asyncio.create_task(self._install(found))
+        self.job = asyncio.create_task(self._install(found, by_itself))
 
-    async def _install(self, found):
+    async def _install(self, found, by_itself):
         async with self.lock:
             self.work = 'install'
             self.error = None
@@ -185,12 +228,20 @@ class Update:
                     raise No(502, 'no_update', 'The update was damaged on the way. Try again.')
                 await asyncio.get_running_loop().run_in_executor(None, self.launcher.unpack, package, found['version'])
                 for _ in range(600):                       # somebody may have started a batch in the meantime
-                    if not self.api.busy():
+                    if by_itself:
+                        async with self.api.lock:
+                            await self.api.look()
+                        if self.db.get('auto_update') is not True:
+                            return                         # the owner has changed their mind
+                    if self.undisturbed() if by_itself else not self.api.busy():
                         break
                     await asyncio.sleep(1)
                 else:
+                    if by_itself:
+                        return
                     raise No(409, 'busy', 'The machine was busy for too long. Try again later.')
-                self.db.note('Owner', f"Update to {found['version']}")
+                self.db.note('The machine itself' if by_itself else 'Owner', f"Update to {found['version']}")
+                self.db.set('by_itself', dict(version=found['version'], at=time.time()) if by_itself else None)
                 self.launcher.switch(found['version'])
                 self.work = 'restart'
                 await asyncio.sleep(30)                    # the launcher stops this program before that
@@ -202,4 +253,6 @@ class Update:
                 self.error = 'The update could not be installed.'
                 print('update:', type(error).__name__, error, flush=True)
             finally:
+                if self.error:
+                    self.tried = found['version']
                 self.work = None

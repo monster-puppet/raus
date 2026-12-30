@@ -1,11 +1,31 @@
 // Settings, Firmware: the version that runs, and the box for a new one.
 // There is one version for both boards, the Pi and the Pico.
-import { $, ago, make, whenChanged, write } from './dom.js';
-import { busy, postLink } from './machine.js';
+import { $, ago, attribute, make, whenChanged, write } from './dom.js';
+import { busy, handsOff, postLink, touch } from './machine.js';
 
 export function startUpdate() {
   $('vck').onclick = () => postLink('check');
+  for (const [on, words] of [[false, 'Off'], [true, 'On']]) {
+    const button = make('button', {
+      textContent: words,
+      onclick: () => {
+        touch();
+        showAuto(on);
+        postLink('auto', { on });
+      },
+    });
+    button.dataset.v = on;
+    button.setAttribute('role', 'radio');
+    $('auto').append(button);
+  }
 }
+
+function showAuto(on) {
+  for (const button of $('auto').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
+}
+
+// Is there a new version that the owner has to do something about?
+export const needsOwner = update => !!update.found && (!update.auto || update.found.failed);
 
 // The page Firmware was opened: look for a new version by itself, as soon as the connection program answers.
 let wanted = false;
@@ -18,7 +38,9 @@ function words(update) {
   if (update.error) return update.error;
   if (!update.able) return 'Start the machine with launch.py to get updates.';
   if (update.trial) return 'New version, still being tested.';
+  if (update.found && !needsOwner(update)) return 'Version ' + update.found.version + ' is installed as soon as nobody uses the machine.';
   if (update.found) return 'Version ' + update.found.version + ' is ready to install.';
+  if (update.itself) return 'Installed by itself ' + ago(update.itself) + '.' + (update.checked ? ' Checked ' + ago(update.checked) + '.' : '');
   if (update.note) return update.note + (update.checked ? ' Checked ' + ago(update.checked) + '.' : '');
   if (update.checked) return 'Up to date. Checked ' + ago(update.checked) + '.';
   return 'Looks for updates every hour.';
@@ -33,7 +55,9 @@ export function drawUpdate(update) {
   write($('ver'), 'Version ' + update.version);
   $('vck').disabled = !!update.work || !update.able;
   write($('vtx'), words(update));
-  $('t_mach').classList.toggle('new', !!update.found);
+  $('t_mach').classList.toggle('new', needsOwner(update));
+  if (handsOff()) showAuto(update.auto);
+  for (const button of $('auto').children) button.disabled = !update.able;
 
   whenChanged($('upd'), [update.found, update.work, update.trial], () => {
     const box = $('upd');

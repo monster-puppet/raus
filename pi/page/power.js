@@ -4,6 +4,7 @@ import { $, still, write } from './dom.js';
 import { busy, link, machine, ownScreen, post } from './machine.js';
 
 let used = Date.now();            // when the screen or a key was last touched
+let told = 0;                     // when the machine last heard that somebody is here
 let slept = 0;                    // when this screen sent itself to sleep
 
 export function startPower() {
@@ -29,6 +30,10 @@ export function startPower() {
   for (const type of ['pointerdown', 'keydown']) {
     addEventListener(type, () => {
       used = Date.now();
+      if (used - told > 60000) {   // so that it does not install a new version just now
+        told = used;
+        post('/used');
+      }
     }, true);
   }
   // The touch that wakes the screen up must not press what lies under the black.

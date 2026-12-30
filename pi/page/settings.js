@@ -5,6 +5,7 @@ import { $, attribute, icon, make, megabytes, number, setOnce, sure } from './do
 import { busy, handsOff, link, machine, post, touch } from './machine.js';
 import { slider } from './slider.js';
 import { SETTINGS, show } from './tabs.js';
+import { needsOwner } from './update.js';
 import { network } from './wifi.js';
 
 const { applyLook, systemDark } = window;       // from look.js
@@ -192,7 +193,8 @@ export function drawMenu() {
   writeTile('wifi', !now ? '' : now.ssid ? now.ssid : now.wired ? 'Connected by cable' : 'Not connected');
   const update = link && link.update;
   const found = update && update.found;
-  writeTile('soft', found ? 'Version ' + found.version + ' is ready' : 'Version ' + m.version, found);
+  const ready = found && needsOwner(update);
+  writeTile('soft', ready ? 'Version ' + found.version + ' is ready' : 'Version ' + m.version, ready);
   writeTile('data', m.prefs.collect ? 'Collecting every batch' : 'Off');
   if (handsOff()) {
     showStandby(m.prefs.standby);

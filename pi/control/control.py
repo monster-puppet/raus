@@ -76,7 +76,9 @@ class Control:
         self.cal = load(self.calibration_file)
         self.profiles = Profiles(os.path.join(self.folder, 'profiles.json'), self.cal)
         self.net = system.Net(virtual)
-        self.screen = system.Screen(virtual)
+        self.screen = system.Screen(virtual, os.path.join(self.folder, 'dark'))
+        self.touched = time.monotonic()        # when somebody last used a page of the machine
+        self.sending = 0                       # so many downloads of collected data are under way
         self.eye = Eye(self)
         self.lock = threading.Lock()
         self.prefs = dict(standby=10, collect=False)       # small things about the machine that have nothing to do with sorting
@@ -149,6 +151,12 @@ class Control:
     def ready(self):
         """The machine itself is calibrated."""
         return bool(self.cal.get('machine') or self.cal['colour'])
+
+    def quiet(self):
+        """For so many seconds nobody has used a page of the machine, looked at the cameras or downloaded anything."""
+        if self.sending:
+            return 0
+        return int(min(time.monotonic() - self.touched, time.time() - self.eye.asked))
 
     def busy(self):
         return bool(self.thread and self.thread.is_alive())
@@ -518,7 +526,7 @@ class Control:
         lesson = self.lesson                               # the job changes these two while the page asks
         countdown_end = self.countdown_end
         state = dict(
-            version=VERSION, setup=self.step, leaving=self.leaving, dark=self.screen.dark, prefs=self.prefs,
+            version=VERSION, quiet=self.quiet(), setup=self.step, leaving=self.leaving, dark=self.screen.dark, prefs=self.prefs,
             state=self.state, job=self.job, virtual=self.virtual, ready=self.ready(),
             profiles=self.profiles.show(), profile=(self.profiles.last() or {}).get('id'), using=self.profile_now,
             wrong=self.wrong, lesson=bool(lesson and lesson.sorted),

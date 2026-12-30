@@ -25,6 +25,7 @@ def main():
     from system.screen import real_touch
     control = Control(virtual)
     server = serve(control)
+    control.screen.resume()
     if not virtual:
         real_touch()
     print(f'Open http://localhost:{PORT}' + (' (pretend machine)' if virtual else ' on this screen'), flush=True)
