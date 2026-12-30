@@ -2,6 +2,9 @@
 // And standby itself, which only the screen of the machine has: a touch wakes it up and does nothing else.
 import { $, still, write } from './dom.js';
 import { busy, link, machine, ownScreen, post } from './machine.js';
+import { show, tab } from './tabs.js';
+
+const HOME_AFTER = 120000;        // milliseconds without a touch after which the screen goes back to the tab Sort
 
 let used = Date.now();            // when the screen or a key was last touched
 let told = 0;                     // when the machine last heard that somebody is here
@@ -75,7 +78,7 @@ function wake() {
   post('/screen', { on: true });
 }
 
-// Called with every answer of the machine: is it time to sleep, or to wake up?
+// Called with every answer of the machine: is it time to go back to the first tab, to sleep, or to wake up?
 export function rest() {
   if (!ownScreen) return;
   const m = machine;
@@ -90,6 +93,10 @@ export function rest() {
     $('dark').hidden = true;
     if (m.dark) wake();
     return;
+  }
+  if (tab != 'sort' && Date.now() - used > HOME_AFTER) {
+    sheet(false);
+    show('sort');
   }
   if (m.dark) $('dark').hidden = false;
   else if (m.prefs.standby && Date.now() - used > m.prefs.standby * 6e4) sleep();

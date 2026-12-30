@@ -178,6 +178,9 @@ export function grab() {
   return side ? x : unresist(x, width);
 }
 
+// Is this on the page that is on its way out?
+export const leaving = target => !!side && side.element.contains(target);
+
 // Everything at rest, at once.
 export function away() {
   if (!current) return;

@@ -1,5 +1,10 @@
 # Changes
 
+## 2.7.1
+- A tap right after a swipe counts. Before, it was often lost, and you had to tap twice
+- A quick orange ripple under the finger shows that a button was touched
+- After two minutes without a touch the screen of the machine goes back to Sort, unless something is running
+
 ## 2.7.0
 - Swiping: the page follows your finger, with the next one beside it. Let go, and it goes on or springs back. You can catch it while it still moves
 - Scrolling no longer waits for the rest of the page. On the touchscreen, a page that is pulled past its top or its end springs back

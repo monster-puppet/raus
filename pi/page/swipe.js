@@ -3,13 +3,15 @@
 // And whatever can be tapped gives way as soon as a finger is on it.
 import { $ } from './dom.js';
 import { machine, ownScreen } from './machine.js';
-import { begin, follow, grab, release, useFingers } from './panes.js';
+import { begin, follow, grab, leaving, release, useFingers } from './panes.js';
 import { startPull } from './pull.js';
+import { ripple } from './ripple.js';
 import { Speed } from './spring.js';
 
 // where a finger that moves sideways means something else
 const OWN = 'input,select,textarea,label.s,.strip,#kbd,video[controls]';
 const FIRST = 8;                  // pixels after which it is clear whether a finger goes sideways
+const AFTER = 3000;               // milliseconds after a swipe in which taps need help, see tapAgain
 const SLACK = 15;                 // and what the browser keeps to itself before it tells of a movement
 
 // The swipe that is under way: { fingers, base, caught, sideways, speed }.
@@ -18,7 +20,9 @@ const SLACK = 15;                 // and what the browser keeps to itself before
 // base: how far the pages were when the fingers had not moved yet.
 let swipe = null;
 let pressed = null;               // the button under the finger
-let swallow = 0;                  // until when a tap does not count, because the finger only stopped a movement
+let wave = null;                  // and the ripple on it
+let swiped = -1e9;                // when the last swipe ended
+let tap = null;                   // what a finger is on that came down soon after it, and has not moved yet
 
 const zoomed = () => window.visualViewport && visualViewport.scale > 1.1;
 const closed = () => machine.setup != null
@@ -67,10 +71,12 @@ function giveUp() {
   swipe = null;
 }
 
-function press(target) {
+function press(target, touch) {
   letUp();
   pressed = target.closest && target.closest('button:not(:disabled),a[href]');
-  if (pressed) pressed.classList.add('tap_');
+  if (!pressed) return;
+  wave = ripple(pressed, touch.clientX, touch.clientY);
+  pressed.classList.add('tap_');
 }
 
 // later: a quick tap has to be seen too
@@ -78,8 +84,22 @@ function letUp(later) {
   const button = pressed;
   pressed = null;
   if (!button) return;
+  if (!later && wave) wave.remove();
+  wave = null;
   if (later) setTimeout(() => button != pressed && button.classList.remove('tap_'), 90);
   else button.classList.remove('tap_');
+}
+
+// For a while after a quick swipe the browser believes that something still glides, and a tap would only stop that:
+// the button never hears of it. So these taps are passed on from here, and the browser keeps out of it.
+function tapAgain(event) {
+  const target = tap.target && tap.target.closest('button,a[href],label,input:not([type=range]),textarea');
+  if (tap.target && !target) return;                       // a list or a slider: those only the browser can open
+  event.preventDefault();
+  tap = null;
+  if (!target) return;
+  if (target.matches('input,textarea')) target.focus();
+  target.click();
 }
 
 export function startSwipes() {
@@ -92,7 +112,8 @@ export function startSwipes() {
     const alone = event.touches.length == event.changedTouches.length;
     if (alone) {
       giveUp();
-      press(event.target);
+      press(event.target, event.touches[0]);
+      tap = event.timeStamp - swiped < AFTER ? { target: event.target, x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
       swipe = { fingers: {}, base: 0 };
     }
     if (!swipe) return;
@@ -116,8 +137,9 @@ export function startSwipes() {
       if (far != null) {
         swipe.caught = true;
         swipe.base = far;
-        if (Math.abs(far) > 4) {
-          swallow = event.timeStamp + 700;
+        // Whoever taps while the new page is still coming to rest means what is under the finger, but not on the page that leaves.
+        if (leaving(event.target)) {
+          tap.target = null;
           letUp();
         }
       }
@@ -127,6 +149,8 @@ export function startSwipes() {
 
   listen('touchmove', event => {
     track(event);
+    const { clientX, clientY } = event.touches[0];
+    if (tap && (event.touches.length > 1 || Math.hypot(clientX - tap.x, clientY - tap.y) > FIRST)) tap = null;
     if (!swipe) return;
     const fingers = Object.values(swipe.fingers);
     if (!swipe.sideways) {
@@ -148,30 +172,27 @@ export function startSwipes() {
   // The browser scrolls with this finger, so it is not ours. Two fingers it takes for a zoom before that is clear: see touchmove.
   listen('pointercancel', event => {
     if (event.pointerType != 'touch') return;
+    tap = null;
     letUp();
     if (!swipe || Object.keys(swipe.fingers).length < 2) giveUp();
   });
 
   listen('touchcancel', () => {
+    tap = null;
     letUp();
     giveUp();
   });
 
   listen('touchend', event => {
     letUp(true);
+    if (tap && !event.touches.length) tapAgain(event);
     track(event);
     if (!swipe) return;
     const fingers = Object.values(swipe.fingers);
     if (!swipe.sideways || closed() || fingers.length > 1 && apart(fingers)) return giveUp();
     const speed = swipe.speed.at(event.timeStamp);
     swipe = null;
+    swiped = event.timeStamp;
     release(speed, true);
-  });
-
-  addEventListener('click', event => {
-    if (event.timeStamp > swallow) return;
-    swallow = 0;
-    event.preventDefault();
-    event.stopPropagation();
-  }, true);
+  }, false);
 }

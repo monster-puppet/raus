@@ -1845,6 +1845,19 @@ nav button[aria-selected=true] svg {
   transition-duration: .08s;
 }
 
+.ripple_ {
+  position: fixed;
+  z-index: 12;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ripple_ i {
+  position: absolute;
+  background: var(--or);
+  border-radius: 50%;
+}
+
 nav button.tap_ svg {
   transform: scale(.84);
   transition-duration: .08s;
