@@ -15,7 +15,8 @@
   --line: #111;
   --thin: #d9caa9;
   --soft: #ecdfc0;
-  --or: #E9561D;
+  --or: #f2a67f;
+  --orin: #111;
   --ortx: #b03a08;
   --night: #111;
   --box: #111;
@@ -23,17 +24,26 @@
   --btx: #f6ebd2;
 }
 
+/* The display of the machine shows light colours almost white, so there they are darker */
+[data-own][data-look=bright] {
+  --bg: #e9d6b0;
+  --dim: #4f4a43;
+  --thin: #c7b186;
+  --soft: #dcc698;
+  --ortx: #9a3206;
+}
+
 [data-look=dark] {
   color-scheme: dark;
-  --bg: #211f1d;
+  --bg: #4a3d32;
   --ink: #f6ebd2;
-  --dim: #b3aca2;
+  --dim: #d3c7b4;
   --line: #f6ebd2;
-  --thin: #46423d;
-  --soft: #302d29;
-  --ortx: #ff8a56;
-  --night: #0b0b0a;
-  --box: #171614;
+  --thin: #75634f;
+  --soft: #5c4d3f;
+  --ortx: #ffb491;
+  --night: #1d1712;
+  --box: #30271f;
   --b: #f6ebd2;
   --btx: #111;
 }
@@ -122,7 +132,7 @@ button:disabled {
 
 .b.o {
   background: var(--or);
-  color: #f6ebd2;
+  color: var(--orin);
 }
 
 .b.s {
@@ -134,7 +144,7 @@ button:disabled {
 @media (hover: hover) {
   .b:hover:not(:disabled) {
     background: var(--or);
-    color: #f6ebd2;
+    color: var(--orin);
     box-shadow: none;
   }
 }
@@ -1208,7 +1218,7 @@ input[type=range]::-moz-range-thumb {
 }
 
 .rt button[aria-checked=true]:before {
-  background: var(--or) center/18px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f6ebd2' stroke-width='3.5'%3E%3Cpath d='m5 12.500 4.500 4.500L19 7.500'/%3E%3C/svg%3E");
+  background: var(--or) center/18px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='3.5'%3E%3Cpath d='m5 12.500 4.500 4.500L19 7.500'/%3E%3C/svg%3E");
   box-shadow: none;
 }
 
@@ -1335,7 +1345,7 @@ details summary {
 #kbd button.on,
 #kbd button:active {
   background: var(--or);
-  color: #f6ebd2;
+  color: var(--orin);
 }
 
 body.kb main {
@@ -1604,7 +1614,7 @@ body.setup #pw {
 
   #ind {
     bottom: 2px;
-    height: 3px;
+    height: 4px;
   }
 }
 
@@ -2144,11 +2154,11 @@ li.ok i {
 
 @keyframes beat {
   0% {
-    box-shadow: 0 0 0 0 rgba(233,86,29,.5);
+    box-shadow: 0 0 0 0 rgba(242,166,127,.5);
   }
 
   60%, 100% {
-    box-shadow: 0 0 0 9px rgba(233,86,29,0);
+    box-shadow: 0 0 0 9px rgba(242,166,127,0);
   }
 }
 
@@ -2358,7 +2368,7 @@ li.ok i {
   margin-top: -14px;
   padding: 0 12px;
   border-radius: 14px;
-  color: #f6ebd2;
+  color: var(--orin);
   font-size: 14px;
   font-weight: 600;
   line-height: 28px;

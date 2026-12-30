@@ -113,7 +113,7 @@ function prepare() {
     x.strokeStyle = 'rgba(255,236,214,.09)';
     for (let i = 0; i < 7; i++) line(0, at => goodPath(i, at));
     x.lineWidth = 1.2;
-    x.strokeStyle = fade(x.createLinearGradient(gate, 0, width * .75, 0), [0, 'rgba(233,86,29,.15)'], [1, 'rgba(233,86,29,.75)']);
+    x.strokeStyle = fade(x.createLinearGradient(gate, 0, width * .75, 0), [0, 'rgba(242,166,127,.15)'], [1, 'rgba(242,166,127,.75)']);
     for (let r = 0; r < 3; r++) line(gate, at => palePath(3, r, at));
     // the light of the cameras
     const top = middle - height * .17;
@@ -122,7 +122,7 @@ function prepare() {
     // the nozzle
     x.fillStyle = '#d8d2c8';
     x.fillRect(gate - 4, middle - height * .195, 8, 9);
-    x.fillStyle = '#e9561d';
+    x.fillStyle = '#f2a67f';
     x.beginPath();
     x.roundRect(gate - 12, middle - height * .195 - 13, 24, 15, 3);
     x.fill();

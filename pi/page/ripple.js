@@ -16,8 +16,8 @@ export function ripple(button, x, y) {
   if (style.backgroundColor == getComputedStyle(wave).backgroundColor) wave.style.background = style.color;        // orange on orange shows nothing
   if (!button.matches('.it,.ex,.bk,.lk,nav button')) box.animate([{ transform: 'none' }, { transform: 'scale(.965)' }], { duration: 80, fill: 'forwards' });      // like the button
   wave.animate([
-    { transform: 'scale(.12)', opacity: .55, easing: 'cubic-bezier(.3,.5,.5,1)' },
-    { transform: 'scale(1)', opacity: .38, offset: .65 },
+    { transform: 'scale(.12)', opacity: .65, easing: 'cubic-bezier(.3,.5,.5,1)' },
+    { transform: 'scale(1)', opacity: .45, offset: .65 },
     { transform: 'scale(1)', opacity: 0 },
   ], { duration: 400, fill: 'forwards' }).onfinish = () => box.remove();
   return box;

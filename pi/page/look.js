@@ -17,4 +17,5 @@ function applyLook(choice) {
   document.documentElement.dataset.look = chosenLook && chosenLook != 'auto' ? chosenLook : dark ? 'dark' : 'bright';
 }
 
+if (location.hostname == 'localhost') document.documentElement.dataset.own = '';                 // the display of the machine
 applyLook();

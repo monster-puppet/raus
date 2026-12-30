@@ -1,5 +1,9 @@
 # Changes
 
+## 2.7.3
+- A softer orange, and the dark colours are a lighter, warm brown
+- The bright colours are darker and warmer on the display of the machine, which showed them almost white. Phones keep theirs
+
 ## 2.7.2
 - Bigger buttons in the menu, and the power button looks like the others. The logo is the way to Sort. Phones keep their menu
 - The menu stays where it is when the Stop button appears
