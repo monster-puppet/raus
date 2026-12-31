@@ -58,6 +58,7 @@ class Door:
         route.add_get('/', self.front)
         route.add_get('/inter.woff2', self.file('inter.woff2', 7 * DAY))
         route.add_get('/hero.jpg', self.file('hero.jpg', 7 * DAY))
+        route.add_get('/ladn.png', self.file('ladn.png', 7 * DAY))
         route.add_get(r'/films/{name:[a-z0-9_]+\.mp4}', self.film)
         route.add_get(r'/page/{name:[a-z0-9_-]+\.(?:css|js)}', self.page_file)
         route.add_route('*', '/link/{what}', self.phone_link)

@@ -1,5 +1,9 @@
 # Changes
 
+## 2.7.9
+- Choose the logo under General: RAUS or the red LADN stamp
+- A shorter menu in Settings: Machine holds the air pressure and the trays, General holds the logo, the colours and standby
+
 ## 2.7.8
 - One big switch for everything that is on or off
 - Sliders glide to their new place, and the knob grows under the finger

@@ -67,9 +67,9 @@ WI-FI AND SWITCHING OFF
    opens, scan the second code.
    If the new Wi-Fi does not work, the machine goes back to the one before.
    The power button in the corner of the screen: Standby, Restart, Switch off. Switch off before you pull the plug, and wait
-   until the screen is dark. After 10 minutes without a touch the screen goes dark by itself (Settings > Screen). Touch it to
+   until the screen is dark. After 10 minutes without a touch the screen goes dark by itself (Settings > General). Touch it to
    wake it up. It also wakes up when somebody starts the machine from elsewhere.
-   Bright, dark, or automatic by the time of day: Settings > Screen > Colours. Every screen and phone has its own choice.
+   Bright, dark, or automatic by the time of day: Settings > General > Colours. Every screen and phone has its own choice.
    Swipes: one finger to the left or right opens the next tab, two fingers to the right go back, two to the left forward.
 
 UPDATES

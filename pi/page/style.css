@@ -1893,6 +1893,58 @@ body.setup #now {
   display: none;
 }
 
+/* The other logo, a red stamp. Its letters are holes: the cream behind them keeps them readable on every background. */
+.seal {
+  display: block;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(#f6ebd2,#f6ebd2) center/72% 72% no-repeat;
+  transition: transform .35s var(--sp);
+}
+
+.home:active .seal,
+.home.tap_ .seal {
+  transform: scale(.93);
+}
+
+[data-logo=raus] .home .seal,
+[data-logo=ladn] .home .logo {
+  display: none;
+}
+
+[data-logo=ladn] .home {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+[data-logo=ladn] #now {
+  margin-top: 0;
+}
+
+/* As wide as the other logo, so that the tabs stay where they are */
+[data-own][data-logo=ladn] .home {
+  min-width: 130px;
+}
+
+[data-own] .home .seal {
+  width: 64px;
+  height: 64px;
+}
+
+#logo button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+}
+
+#logo .logo {
+  height: 20px;
+  width: auto;
+}
+
 /* With the tabs in the header, the logo is the way to Sort */
 @media (min-width: 760px) {
   #t_sort {
@@ -2582,6 +2634,11 @@ li.ok i {
 .opt button[aria-checked=true] {
   background: var(--b);
   color: var(--btx);
+}
+
+#logo {
+  grid-template-columns: repeat(2,1fr);
+  margin-bottom: 30px;
 }
 
 #look {

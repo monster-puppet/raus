@@ -1,5 +1,5 @@
 // The tab Settings: the tiles of the menu, and behind them the pages for calibration,
-// air pressure, trays and the screen. Wi-Fi and firmware have their own files.
+// the machine (air pressure and trays) and general things (logo, colours, standby). Wi-Fi and firmware have their own files.
 import { showBright } from './cameras.js';
 import { $, attribute, icon, make, megabytes, number, setOnce, sure } from './dom.js';
 import { busy, handsOff, link, machine, post, touch } from './machine.js';
@@ -9,7 +9,7 @@ import { SETTINGS, show } from './tabs.js';
 import { needsOwner } from './update.js';
 import { network } from './wifi.js';
 
-const { applyLook, systemDark } = window;       // from look.js
+const { applyLogo, applyLook, systemDark } = window;       // from look.js
 
 const LOOKS = { bright: 'Bright', dark: 'Dark', auto: 'Automatic' };
 // minutes until the screen goes dark, and the words for them
@@ -66,6 +66,20 @@ export function startSettings() {
   systemDark.onchange = () => chooseLook();
   addEventListener('storage', () => chooseLook());
   setInterval(() => chooseLook(), 30000);     // the day begins and ends while the page is open
+
+  for (const name of ['raus', 'ladn']) {
+    const button = make('button', {
+      onclick: () => {
+        touch();
+        showLogo(name);
+        post('/prefs', { logo: name });
+      },
+    });
+    button.append(document.querySelector(name == 'raus' ? '.home .logo' : '.home .seal').cloneNode(true));
+    button.dataset.v = name;
+    button.setAttribute('role', 'radio');
+    $('logo').append(button);
+  }
 
   for (const [minutes, words] of STANDBY) {
     const button = make('button', {
@@ -128,11 +142,16 @@ export function chooseLook(choice) {
   if (machine.prefs) showStandby(machine.prefs.standby);
 }
 
+function showLogo(name) {
+  if (document.documentElement.dataset.logo != name) applyLogo(name);
+  for (const button of $('logo').children) attribute(button, 'aria-checked', button.dataset.v == name);
+}
+
 function showStandby(minutes) {
   for (const button of $('stby').children) attribute(button, 'aria-checked', button.dataset.v == minutes);
   const named = STANDBY.find(entry => entry[0] == minutes) || [0, minutes + ' minutes'];
   const standby = minutes ? 'standby after ' + named[1] : 'no standby';
-  writeTile('scr', LOOKS[look()] + ', ' + standby);
+  writeTile('gen', LOOKS[look()] + ', ' + standby);
 }
 
 // A part on its own. The machine closes the cameras for it, so their pictures go away first.
@@ -194,8 +213,7 @@ export function drawMenu() {
     : m.retime ? 'Needed again, the air pressure was changed'
     : 'Done';
   writeTile('cal', calibration, !m.ready || m.retime);
-  writeTile('air', m.set.pressure.toFixed(1) + ' bar');
-  writeTile('trays', m.job == 'trays' && busy() ? 'Running now' : 'Test and fine-tune');
+  writeTile('parts', m.job == 'trays' && busy() ? 'The trays are running' : 'Air ' + m.set.pressure.toFixed(1) + ' bar, trays');
   const testing = m.job == 'test' && busy();
   writeTile('test', m.light ? 'The light is on' : m.shake.on.includes(true) ? 'A tray is shaking' : 'Light, trays, valves, air');
   for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && (!testing || button.id == 'tshow');
@@ -211,6 +229,7 @@ export function drawMenu() {
   writeTile('data', m.prefs.collect ? 'Collecting every batch' : 'Off');
   if (handsOff()) {
     showStandby(m.prefs.standby);
+    showLogo(m.prefs.logo);
     showSwitch('coll', m.prefs.collect);
     showSwitch('tlight', m.light);
     showSwitch('tgauge', m.gauge);

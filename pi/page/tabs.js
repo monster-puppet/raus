@@ -15,13 +15,12 @@ export const TABS = {
 // the pages of the settings: [word on the tile, icon]
 export const SETTINGS = {
   cal: ['Calibrate', 'aim'],
-  air: ['Air pressure', 'wind'],
-  trays: ['Trays', 'wave'],
-  test: ['Debug', 'hand'],
+  parts: ['Machine', 'wind'],
+  gen: ['General', 'tune'],
   wifi: ['Wi-Fi', 'wifi_'],
-  scr: ['Screen', 'moon'],
   soft: ['Firmware', 'down'],
   data: ['Data', 'bag'],
+  test: ['Debug', 'hand'],
 };
 
 export let tab = 'sort';          // the open tab, or 'setup' while the guided setup runs

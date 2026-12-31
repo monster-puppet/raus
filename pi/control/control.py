@@ -27,6 +27,7 @@ HOT_AFTER = 20 * 60                    # seconds of pumping after which the page
 LAST_STEP = 7                          # the guided setup has the screens 0 to 7
 
 # What the owner may set, and how far.
+LOGOS = ('raus', 'ladn')                 # the first one is there from the start
 LIMITS = dict(target_rate=(10, 45), strict=(-6, 6), stop_after=(5, 60), pressure=(1.0, 1.9))
 
 # Why a job was not started: the code for programs, the text for people.
@@ -82,7 +83,7 @@ class Control:
         self.sending = 0                       # so many downloads of collected data are under way
         self.eye = Eye(self)
         self.lock = threading.Lock()
-        self.prefs = dict(standby=10, collect=False)       # small things about the machine that have nothing to do with sorting
+        self.prefs = dict(standby=10, collect=False, logo='raus')  # small things about the machine that have nothing to do with sorting
         self.collected = Collected(os.path.join(self.folder, 'collected'))     # data for working on the machine, if prefs['collect']
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
         self.tray = [50.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
@@ -121,6 +122,8 @@ class Control:
             with open(os.path.join(self.folder, 'prefs.json'), encoding='utf-8') as f:
                 self.prefs.update({key: value for key, value in json.load(f).items() if key in self.prefs})
             self.prefs['collect'] = self.prefs['collect'] is True
+            if self.prefs['logo'] not in LOGOS:
+                self.prefs['logo'] = LOGOS[0]
         except (OSError, ValueError, AttributeError):
             pass
         try:
@@ -351,6 +354,8 @@ class Control:
             self.prefs['standby'] = int(min(240, max(0, float(wish['standby']))))
         if 'collect' in wish:
             self.prefs['collect'] = wish['collect'] is True
+        if wish.get('logo') in LOGOS:
+            self.prefs['logo'] = wish['logo']
         write_json(os.path.join(self.folder, 'prefs.json'), self.prefs)
 
     def history(self):

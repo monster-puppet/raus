@@ -17,5 +17,17 @@ function applyLook(choice) {
   document.documentElement.dataset.look = chosenLook && chosenLook != 'auto' ? chosenLook : dark ? 'dark' : 'bright';
 }
 
+// The logo belongs to the machine. Each screen remembers it only to start with the right one.
+function applyLogo(name) {
+  try {
+    if (name) localStorage.logo = name;
+    name = name || localStorage.logo;
+  } catch (e) {
+    // this browser keeps nothing: the logo comes with the first answer of the machine
+  }
+  document.documentElement.dataset.logo = name || 'raus';
+}
+
 if (location.hostname == 'localhost') document.documentElement.dataset.own = '';                 // the display of the machine
 applyLook();
+applyLogo();

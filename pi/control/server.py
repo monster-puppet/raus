@@ -115,6 +115,8 @@ class Page(BaseHTTPRequestHandler):
             return self.out(read_file(PAGE_FOLDER, 'inter.woff2'), 'font/woff2')
         if path == '/hero.jpg':
             return self.out(read_file(PAGE_FOLDER, 'hero.jpg'), 'image/jpeg')
+        if path == '/ladn.png':
+            return self.out(read_file(PAGE_FOLDER, 'ladn.png'), 'image/png')
         if path in ('/cam/A', '/cam/B'):
             control.eye.want(bright='bright=1' in self.path.partition('?')[2].split('&'))
             picture = control.picture(path[-1])
