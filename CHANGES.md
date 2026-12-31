@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.16
+- Debug: the compressor runs for 5 seconds
+
 ## 2.7.15
 - Debug in two columns, all on one screen, and the pressure gauge has a needle
 - Stop only shows while a part really runs, no longer after a click of a valve

@@ -16,7 +16,7 @@ LESSON_BEANS = (100, 600)              # so many beans a lesson needs at least, 
 LESSON_RATE = 20.0                     # beans per second while photos are taken: slowly, one by one
 LIGHT_AT_MOST = 15 * 60                # seconds after which the test of single parts ends, also with the light or a tray on
 TEST_PUFF = 0.05                       # seconds a valve opens when it is tested
-TEST_PUMP = 3.0                        # seconds the compressor runs when it is tested
+TEST_PUMP = 5                        # seconds the compressor runs when it is tested
 TEST_BAR = 1.0                         # and it stops earlier at this pressure
 ALMOST_BLACK = 40                      # brightness below which camera B is looking at an empty machine, not at white paper
 
