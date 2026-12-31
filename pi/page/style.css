@@ -1183,6 +1183,10 @@ input[type=range]::-moz-range-thumb {
   margin-bottom: 30px;
 }
 
+.onoff > h2 {
+  margin: 0;
+}
+
 .sw.big {
   width: 132px;
   height: 64px;

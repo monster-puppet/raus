@@ -11,6 +11,7 @@ import { network } from './wifi.js';
 
 const { applyLogo, applyLook, systemDark } = window;       // from look.js
 
+const PSI = 14.504;               // so many psi are one bar
 const LOOKS = { bright: 'Bright', dark: 'Dark', auto: 'Automatic' };
 // minutes until the screen goes dark, and the words for them
 const STANDBY = [[2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [20, '20 minutes'], [60, '1 hour'], [0, 'Never']];
@@ -107,22 +108,15 @@ export function startSettings() {
   startSwitch('tlight', on => testPart({ do: 'light', on }));
   startSwitch('tgauge', on => testPart({ do: 'gauge', on }));
   for (const n of [1, 2]) {
-    const button = make('button', {
-      textContent: 'Tray ' + n,
-      onclick: () => {
-        touch();
-        machine.shake.on = machine.shake.on.map((on, k) => k == n - 1 ? !on : on);
-        showShake(machine.shake);
-        shakeTrays();
-      },
+    startSwitch('ttray' + n, on => {
+      machine.shake.on = machine.shake.on.map((before, k) => k == n - 1 ? on : before);
+      shakeTrays();
     });
-    button.setAttribute('role', 'switch');
-    $('ttrays').append(button);
   }
   slider('tshake', 'thz', 'Shakes per second', 1, 100, 1, value => value, shakeTrays);
   slider('tshake', 'tpower', 'Strength', 0, 1, .05, value => Math.round(value * 100) + ' %', shakeTrays);
   for (const n of [1, 2, 3, 4]) {
-    $('tvalves').append(make('button', { textContent: 'Valve ' + n, onclick: () => testPart({ do: 'valve', n }) }));
+    $('tvalves').append(make('button', { textContent: 'Valve ' + n + (n == 1 ? ', at the back' : ''), onclick: () => testPart({ do: 'valve', n }) }));
   }
   $('tpump').onclick = () => testPart({ do: 'pump' });
   $('tshow').onclick = () => showBright($('tcams').hidden);
@@ -165,21 +159,19 @@ function shakeTrays() {
 }
 
 function showShake(shake) {
-  shake.on.forEach((on, n) => attribute($('ttrays').children[n], 'aria-checked', String(on)));
+  shake.on.forEach((on, n) => showSwitch('ttray' + (n + 1), on));
   $('thz').value = shake.hz;
   $('tpower').value = shake.power;
   $('thz').refresh();
   $('tpower').refresh();
 }
 
-// The pressure, and what the voltage of the sensor says about its wires.
+// The pressure in both units. The voltage of the sensor only tells when something is wrong with its wires.
 function airNow() {
   const { bar, volts } = machine;
-  if (volts == null) return bar.toFixed(1) + ' bar';
-  const wires = volts < .3 ? 'No signal from the sensor, check its wires.'
-    : volts > 4.7 ? 'The signal is too high, check the wires and the resistors.'
-    : 'The sensor answers.';
-  return bar.toFixed(1) + ' bar, ' + volts.toFixed(2) + ' V. ' + wires;
+  if (volts != null && volts < .3) return 'No signal from the sensor, check its wires.';
+  if (volts > 4.7) return 'The signal is too high, check the wires and the resistors.';
+  return bar.toFixed(1) + ' bar, ' + (bar * PSI).toFixed(1) + ' psi';
 }
 
 // How much data is kept, and how much room is left. Asked when Settings opens and after every change.

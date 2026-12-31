@@ -272,32 +272,28 @@
         </div>
         <div class="sub" id="m_test">
           <div class="onoff">
-            <div>
-              <h2>Light</h2>
-              <p class="dim">Needs the Pico and 24 V, no cameras. It goes off by itself after 15 minutes.</p>
-            </div>
+            <h2>Light</h2>
             <button class="sw big" id="tlight" aria-label="Light"></button>
           </div>
-          <h2>Trays</h2>
-          <p class="dim gap">Tap a tray to start and stop it. Tray 1 is the upper one. They stop by themselves after 15 minutes.</p>
-          <div class="opt duo" id="ttrays"></div>
-          <div id="tshake" style="margin-top:18px"></div>
-          <h2>Valves</h2>
-          <p class="dim gap">Every tap opens one valve for a moment. You should hear a click. Valve 1 is at the back.</p>
+          <div class="onoff">
+            <h2>Tray 1, upper</h2>
+            <button class="sw big" id="ttray1" aria-label="Tray 1"></button>
+          </div>
+          <div class="onoff">
+            <h2>Tray 2, lower</h2>
+            <button class="sw big" id="ttray2" aria-label="Tray 2"></button>
+          </div>
+          <div id="tshake" style="margin-bottom:30px"></div>
+          <h2 class="gap">Valves</h2>
           <div class="opt duo" id="tvalves"></div>
           <div class="onoff">
-            <div>
-              <h2>Pressure sensor</h2>
-              <p class="dim">Shows what the sensor measures now. Without air it gives about 0.5 V. It stops by itself after 15 minutes.</p>
-            </div>
+            <h2>Pressure sensor</h2>
             <button class="sw big" id="tgauge" aria-label="Pressure sensor"></button>
           </div>
           <p class="gap" id="tbar" role="status" style="font-weight:500" hidden></p>
-          <h2>Compressor</h2>
-          <p class="dim gap">Runs for 3 seconds. Only with the hose and the pressure sensor connected.</p>
-          <button class="b l" id="tpump">Run the compressor</button>
-          <h2 style="margin-top:30px">Cameras</h2>
-          <p class="dim gap">Brightened, only for looking and aiming. Sorting uses the dark pictures of the tab Live. The light is on meanwhile.</p>
+          <h2 class="gap" style="margin-top:30px">Compressor</h2>
+          <button class="b l" id="tpump">Run for 3 seconds</button>
+          <h2 class="gap" style="margin-top:30px">Cameras</h2>
           <button class="b l" id="tshow">Preview</button>
           <div id="tcams" style="margin-top:18px" hidden>
             <div class="cams">

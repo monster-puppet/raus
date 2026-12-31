@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.12
+- Debug: a switch for each tray, the pressure in bar and psi, and much less text
+
 ## 2.7.11
 - The page can be put on the home screen of a phone as an app, with its own icon and without the browser around it
 
