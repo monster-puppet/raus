@@ -116,7 +116,7 @@ export function startSettings() {
   slider('tshake', 'thz', 'Shakes per second', 1, 100, 1, value => value, shakeTrays);
   slider('tshake', 'tpower', 'Strength', 0, 1, .05, value => Math.round(value * 100) + ' %', shakeTrays);
   for (const n of [1, 2, 3, 4]) {
-    $('tvalves').append(make('button', { textContent: 'Valve ' + n + (n == 1 ? ', at the back' : ''), onclick: () => testPart({ do: 'valve', n }) }));
+    $('tvalves').append(make('button', { textContent: n, ariaLabel: 'Valve ' + n, onclick: () => testPart({ do: 'valve', n }) }));
   }
   $('tpump').onclick = () => testPart({ do: 'pump' });
   $('tshow').onclick = () => showBright($('tcams').hidden);
@@ -171,7 +171,7 @@ function airNow() {
   const { bar, volts } = machine;
   if (volts != null && volts < .3) return 'No signal from the sensor, check its wires.';
   if (volts > 4.7) return 'The signal is too high, check the wires and the resistors.';
-  return bar.toFixed(1) + ' bar, ' + (bar * PSI).toFixed(1) + ' psi';
+  return bar.toFixed(1) + '\u00a0bar, ' + (bar * PSI).toFixed(1) + '\u00a0psi';
 }
 
 // How much data is kept, and how much room is left. Asked when Settings opens and after every change.

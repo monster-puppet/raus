@@ -1187,6 +1187,44 @@ input[type=range]::-moz-range-thumb {
   margin: 0;
 }
 
+/* The page Debug: one short line for every part */
+#m_test .onoff {
+  min-height: 52px;
+  margin-bottom: 12px;
+  gap: 16px;
+}
+
+#m_test h2 {
+  font-size: 20px;
+}
+
+#m_test .onoff > button {
+  flex: none;
+}
+
+#m_test .onoff > .b {
+  min-width: 132px;
+}
+
+#tshake {
+  margin-bottom: 12px;
+}
+
+#tvalves {
+  grid-template-columns: repeat(4,60px);
+}
+
+#tvalves button {
+  min-height: 52px;
+}
+
+#tbar {
+  flex: 1;
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}
+
 .sw.big {
   width: 132px;
   height: 64px;

@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.13
+- Debug: shorter, with one line for every part
+
 ## 2.7.12
 - Debug: a switch for each tray, the pressure in bar and psi, and much less text
 

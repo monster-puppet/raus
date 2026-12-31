@@ -283,18 +283,24 @@
             <h2>Tray 2, lower</h2>
             <button class="sw big" id="ttray2" aria-label="Tray 2"></button>
           </div>
-          <div id="tshake" style="margin-bottom:30px"></div>
-          <h2 class="gap">Valves</h2>
-          <div class="opt duo" id="tvalves"></div>
+          <div id="tshake"></div>
           <div class="onoff">
-            <h2>Pressure sensor</h2>
+            <h2>Valves</h2>
+            <div class="opt" id="tvalves"></div>
+          </div>
+          <div class="onoff">
+            <h2>Pressure</h2>
+            <p id="tbar" role="status" hidden></p>
             <button class="sw big" id="tgauge" aria-label="Pressure sensor"></button>
           </div>
-          <p class="gap" id="tbar" role="status" style="font-weight:500" hidden></p>
-          <h2 class="gap" style="margin-top:30px">Compressor</h2>
-          <button class="b l" id="tpump">Run for 3 seconds</button>
-          <h2 class="gap" style="margin-top:30px">Cameras</h2>
-          <button class="b l" id="tshow">Preview</button>
+          <div class="onoff">
+            <h2>Compressor</h2>
+            <button class="b l" id="tpump">Run for 3 seconds</button>
+          </div>
+          <div class="onoff">
+            <h2>Cameras</h2>
+            <button class="b l" id="tshow">Preview</button>
+          </div>
           <div id="tcams" style="margin-top:18px" hidden>
             <div class="cams">
               <figure>
