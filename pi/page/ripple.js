@@ -14,7 +14,7 @@ export function ripple(button, x, y) {
   box.append(wave);
   document.body.append(box);
   if (style.backgroundColor == getComputedStyle(wave).backgroundColor) wave.style.background = style.color;        // orange on orange shows nothing
-  if (!button.matches('.it,.ex,.bk,.lk,nav button')) box.animate([{ transform: 'none' }, { transform: 'scale(.965)' }], { duration: 80, fill: 'forwards' });      // like the button
+  if (!button.matches('.sw,.it,.ex,.bk,.lk,nav button')) box.animate([{ transform: 'none' }, { transform: 'scale(.965)' }], { duration: 80, fill: 'forwards' });      // like the button
   wave.animate([
     { transform: 'scale(.12)', opacity: .65, easing: 'cubic-bezier(.3,.5,.5,1)' },
     { transform: 'scale(1)', opacity: .45, offset: .65 },

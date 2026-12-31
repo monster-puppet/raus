@@ -27,7 +27,7 @@ HOT_AFTER = 20 * 60                    # seconds of pumping after which the page
 LAST_STEP = 7                          # the guided setup has the screens 0 to 7
 
 # What the owner may set, and how far.
-LIMITS = dict(target_rate=(10, 45), strict=(-6, 6), stop_after=(5, 60), pressure=(1.0, 2.2))
+LIMITS = dict(target_rate=(10, 45), strict=(-6, 6), stop_after=(5, 60), pressure=(1.0, 1.9))
 
 # Why a job was not started: the code for programs, the text for people.
 WHY = dict(
@@ -74,6 +74,7 @@ class Control:
         self.calibration_file = self._take_over('calibration.json', f'calibration{suffix}.json')
         self.records = Records(self.folder, self._take_over('batches.csv', f'batches{suffix}.csv'))
         self.cal = load(self.calibration_file)
+        self.cal['pressure'] = self.clamp('pressure', self.cal['pressure'])     # an older version allowed more
         self.profiles = Profiles(os.path.join(self.folder, 'profiles.json'), self.cal)
         self.net = system.Net(virtual)
         self.screen = system.Screen(virtual, os.path.join(self.folder, 'dark'))

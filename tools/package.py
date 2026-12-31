@@ -19,7 +19,7 @@ import sys
 import zipfile
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = ('pi', 'pico', 'tests', 'launch.py', 'pico_first.py', 'VERSION', 'START_HERE.txt', 'API.md', 'DATA.md', 'openapi.json')
+PARTS = ('pi', 'pico', 'tests', 'launch.py', 'pico_first.py', 'VERSION', 'CHANGES.md', 'START_HERE.txt', 'API.md', 'DATA.md', 'openapi.json')
 NEEDS = ['aiohttp', 'cryptography', 'cv2', 'numpy']       # what the software needs on the Pi, for the machine to check before it installs
 SKIP = re.compile(r'(__pycache__|batches.*\.csv|calibration\.json|\.pyc$)')        # what belongs to one machine, not to the software
 SAME_DAY = (2026, 1, 1, 0, 0, 0)                           # every file gets this date: the same files give the same package

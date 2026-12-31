@@ -175,6 +175,7 @@ try:
     profile = next(profile for profile in ask('/state')['profiles'] if profile['id'] == 'standard')
     ok('beans and settings are still there', profile['settings']['strict'] == 2, profile)
     ok('nothing left to install', update()['found'] is None)
+    ok('and it says what it has brought', update()['notes'] == '- Test of ' + running_version(), update())
 
     release('9.1.0', change=DOES_NOT_START)
     ask('/link/check', {})

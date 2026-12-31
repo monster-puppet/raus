@@ -14,12 +14,17 @@ export function slider(parent, id, name, min, max, step, words, send) {
   input.step = step;
   input.refresh = () => {
     write(label.children[1], words(+input.value));
-    input.style.setProperty('--p', 100 * (input.value - min) / (max - min) + '%');
+    const place = (input.value - min) / (max - min);
+    input.style.setProperty('--p', place);       // where the knob is
+    input.style.setProperty('--q', place);       // where it is seen: the style sheet lets it glide there
   };
   input.oninput = () => {
     touch();
     input.refresh();
   };
+  // the knob grows for as long as a finger holds it
+  input.onpointerdown = () => label.classList.add('held');
+  input.onpointerup = input.onpointercancel = input.onblur = () => label.classList.remove('held');
   input.onchange = () => send(+input.value);
   (parent.append ? parent : $(parent)).append(label);
   return input;

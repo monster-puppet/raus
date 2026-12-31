@@ -25,7 +25,7 @@ class Eye:
 
     def want(self, bright=False):
         """Somebody wants a picture: switch the cameras on, unless a job has them or is about to.
-        bright: with a long exposure, for the page Test parts. Whoever wants the normal pictures comes first."""
+        bright: with a long exposure, for the page Debug. Whoever wants the normal pictures comes first."""
         self.asked = time.time()
         if not bright:
             self._asked_normal = self.asked

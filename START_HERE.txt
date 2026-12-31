@@ -107,11 +107,11 @@ WHAT IS TESTED
 
 AIR
 - pressure sensor: HK1100C, 0-12 bar. Another sensor: change the formula in to_bar() in pico/app.py
-- starts at 1.5 bar. Change it under Settings (1.0 to 2.2 bar), then calibrate again
+- starts at 1.5 bar. Change it under Settings (1.0 to 1.9 bar), then calibrate again
 - valves: the calibration measures how late each one opens. The program can handle up to about 25 ms (calculated, not tested)
 
 SAFETY LIMITS IN THE PICO
 - magnets on for at most a quarter of the time
 - a valve open for at most 60 ms
-- compressor off above 2.6 bar
+- compressor off above 2.1 bar, and when the pressure sensor gives no proper signal
 - everything off if the Pi 5 is silent for one second

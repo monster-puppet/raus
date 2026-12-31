@@ -163,6 +163,20 @@ time.sleep(0.4)
 ok('pump stops at too much pressure', pump()[-1][2] == 0)
 ok('the Pi gets the volts of the sensor', abs(pico['state']['v'] - sensor_volts[0]) < .03 and abs(pico['state']['p'] - 2.7) < .1, pico['state'])
 
+for volts, words in ((0.04, 'without the sensor'), (4.9, 'with a wrong signal')):
+    sensor_volts[0] = 0.5
+    for _ in range(3):
+        say('P 1.5')
+        time.sleep(0.2)
+    began = pump()[-1][2] == 1
+    sensor_volts[0] = volts
+    for _ in range(3):
+        say('P 1.5')
+        time.sleep(0.2)
+    ok('pump stops ' + words, began and pump()[-1][2] == 0)
+say('P 9')
+time.sleep(0.05)
+ok('never asked for more than 1.9 bar', pico['state']['target'] == 1.9)
 sensor_volts[0] = 0.5
 state = pico['state']
 state['pump_ms'] = pico['PUMP_MAX_MS'] + 100

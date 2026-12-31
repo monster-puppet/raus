@@ -1,27 +1,12 @@
 // Settings, Firmware: the version that runs, and the box for a new one.
 // There is one version for both boards, the Pi and the Pico.
-import { $, ago, attribute, make, whenChanged, write } from './dom.js';
-import { busy, handsOff, postLink, touch } from './machine.js';
+import { $, ago, make, whenChanged, write } from './dom.js';
+import { busy, handsOff, postLink } from './machine.js';
+import { showSwitch, startSwitch } from './switch.js';
 
 export function startUpdate() {
   $('vck').onclick = () => postLink('check');
-  for (const [on, words] of [[false, 'Off'], [true, 'On']]) {
-    const button = make('button', {
-      textContent: words,
-      onclick: () => {
-        touch();
-        showAuto(on);
-        postLink('auto', { on });
-      },
-    });
-    button.dataset.v = on;
-    button.setAttribute('role', 'radio');
-    $('auto').append(button);
-  }
-}
-
-function showAuto(on) {
-  for (const button of $('auto').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
+  startSwitch('auto', on => postLink('auto', { on }));
 }
 
 // Is there a new version that the owner has to do something about?
@@ -56,8 +41,17 @@ export function drawUpdate(update) {
   $('vck').disabled = !!update.work || !update.able;
   write($('vtx'), words(update));
   $('t_mach').classList.toggle('new', needsOwner(update));
-  if (handsOff()) showAuto(update.auto);
-  for (const button of $('auto').children) button.disabled = !update.able;
+  if (handsOff()) showSwitch('auto', update.auto);
+  $('auto').disabled = !update.able;
+
+  // what the version that runs has brought: always there
+  whenChanged($('vnew'), [update.version, update.notes], () => {
+    $('vnew').hidden = !update.notes;
+    const lines = (update.notes || '').split('\n').map(line => line.replace(/^- /, '')).filter(Boolean);
+    $('vnew').replaceChildren(
+      make('h2', { textContent: 'New in version ' + update.version }),
+      make('ul', {}, ...lines.map(line => make('li', { textContent: line }))));
+  });
 
   whenChanged($('upd'), [update.found, update.work, update.trial], () => {
     const box = $('upd');

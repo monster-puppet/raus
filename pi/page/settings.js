@@ -4,6 +4,7 @@ import { showBright } from './cameras.js';
 import { $, attribute, icon, make, megabytes, number, setOnce, sure } from './dom.js';
 import { busy, handsOff, link, machine, post, touch } from './machine.js';
 import { slider } from './slider.js';
+import { showSwitch, startSwitch } from './switch.js';
 import { SETTINGS, show } from './tabs.js';
 import { needsOwner } from './update.js';
 import { network } from './wifi.js';
@@ -80,51 +81,17 @@ export function startSettings() {
     $('stby').append(button);
   }
 
-  for (const [on, words] of [[false, 'Off'], [true, 'On']]) {
-    const button = make('button', {
-      textContent: words,
-      onclick: async () => {
-        touch();
-        showCollect(on);
-        await post('/prefs', { collect: on });
-        loadCollected();
-      },
-    });
-    button.dataset.v = on;
-    button.setAttribute('role', 'radio');
-    $('coll').append(button);
-  }
+  startSwitch('coll', async on => {
+    await post('/prefs', { collect: on });
+    loadCollected();
+  });
   sure($('colld'), async () => {
     await post('/collected', { delete: 'all' });
     loadCollected();
   });
 
-  for (const [on, words] of [[false, 'Off'], [true, 'On']]) {
-    const button = make('button', {
-      textContent: words,
-      onclick: () => {
-        touch();
-        showLight(on);
-        testPart({ do: 'light', on });
-      },
-    });
-    button.dataset.v = on;
-    button.setAttribute('role', 'radio');
-    $('tlight').append(button);
-  }
-  for (const [on, words] of [[false, 'Off'], [true, 'On']]) {
-    const button = make('button', {
-      textContent: words,
-      onclick: () => {
-        touch();
-        showGauge(on);
-        testPart({ do: 'gauge', on });
-      },
-    });
-    button.dataset.v = on;
-    button.setAttribute('role', 'radio');
-    $('tgauge').append(button);
-  }
+  startSwitch('tlight', on => testPart({ do: 'light', on }));
+  startSwitch('tgauge', on => testPart({ do: 'gauge', on }));
   for (const n of [1, 2]) {
     const button = make('button', {
       textContent: 'Tray ' + n,
@@ -168,10 +135,6 @@ function showStandby(minutes) {
   writeTile('scr', LOOKS[look()] + ', ' + standby);
 }
 
-function showCollect(on) {
-  for (const button of $('coll').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
-}
-
 // A part on its own. The machine closes the cameras for it, so their pictures go away first.
 function testPart(wish) {
   showBright(false);
@@ -188,14 +151,6 @@ function showShake(shake) {
   $('tpower').value = shake.power;
   $('thz').refresh();
   $('tpower').refresh();
-}
-
-function showLight(on) {
-  for (const button of $('tlight').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
-}
-
-function showGauge(on) {
-  for (const button of $('tgauge').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
 }
 
 // The pressure, and what the voltage of the sensor says about its wires.
@@ -256,9 +211,9 @@ export function drawMenu() {
   writeTile('data', m.prefs.collect ? 'Collecting every batch' : 'Off');
   if (handsOff()) {
     showStandby(m.prefs.standby);
-    showCollect(m.prefs.collect);
-    showLight(m.light);
-    showGauge(m.gauge);
+    showSwitch('coll', m.prefs.collect);
+    showSwitch('tlight', m.light);
+    showSwitch('tgauge', m.gauge);
     showShake(m.shake);
   }
 }

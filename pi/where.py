@@ -21,3 +21,13 @@ def version():
             return f.read().strip()
     except OSError:
         return '0.0.0'
+
+
+def notes(version):
+    """What CHANGES.md says about this version. Nothing if the file or the version is not there."""
+    try:
+        with open(os.path.join(HERE, '..', 'CHANGES.md'), encoding='utf-8') as f:
+            parts = f.read().split('\n## ')
+    except OSError:
+        return ''
+    return next((part.partition('\n')[2].strip() for part in parts if part.partition('\n')[0].strip() == version), '')

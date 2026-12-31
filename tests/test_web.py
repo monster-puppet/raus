@@ -44,6 +44,9 @@ exposures = {}                         # for each camera: the settings it has no
 ahead = [0.0]                          # seconds that the cameras have left out
 
 
+volts = [1.17]                         # what the pressure sensor gives
+
+
 class Serial:
     port = 'TEST'
 
@@ -60,7 +63,7 @@ class Serial:
         if words[0] == 'T':
             self.answers.append(f'T {words[1]} {int(time.perf_counter() * 1e6) & 0x3FFFFFFF}')
         if words[0] == 'S':
-            self.answers.append(f'S 2.000 1 5 {late[0]} 1.17')
+            self.answers.append(f'S 2.000 1 5 {late[0]} {volts[0]}')
         if words[0] == 'I':
             self.answers.append('I ' + program[0])
         if words[0] == 'U':
@@ -231,6 +234,13 @@ time.sleep(6)
 ok('for as long as it is wanted', control.busy())
 control.test(dict(do='gauge', on=False))
 ok('then the test ends', until(lambda: not control.busy(), 12) and free())
+volts[0] = 0.04
+control.test(dict(do='light', on=True))
+time.sleep(1.5)
+ok('without the pressure sensor the light still works', control.busy() and not control.error)
+control.test(dict(do='pump'))
+ok('but the compressor does not, and the page says why', until(lambda: 'pressure sensor' in (control.error or ''), 5) and free(), control.error)
+volts[0] = 1.17
 control.test(dict(do='light', on=True))
 until(lambda: control.state == 'running')
 shake(True, False)
@@ -544,7 +554,7 @@ NORMAL = dict(AeEnable=False, ExposureTime=200, AnalogueGain=8.0)
 normal = lambda: all({key: exposures[n].get(key) for key in NORMAL} == NORMAL for n in (0, 1))
 bright = lambda: all(exposures[n]['AeEnable'] is True and exposures[n]['LensPosition'] == 10.0 for n in (0, 1))
 ok('the normal pictures have the short exposure', normal())
-ok('the page Test parts gets bright ones, with the same focus', until(lambda: ask('/cam/A?bright=1&5')[0] and bright(), 8), exposures)
+ok('the page Debug gets bright ones, with the same focus', until(lambda: ask('/cam/A?bright=1&5')[0] and bright(), 8), exposures)
 ok('and they are pictures', until(lambda: ask('/cam/B?bright=1&6')[2][:2] == b'\xff\xd8'))
 how = control.show()['how']
 ok('the page hears how they are taken', set(how) == {'A', 'B'} and how['A']['iso'] == 798 and how['A']['exposure_us'] == 199 and how['A']['focus'] == 10 and how['A']['fps'] > 0, how)
@@ -609,8 +619,8 @@ ok('all collected data can be deleted', json.loads(ask('/collected', dict(delete
 ok('setup step is kept', ask('/setup', dict(step=3))[0] == 200 and json.load(open(os.path.join(DATA, 'setup.json'))) == dict(step=3)
    and Control().step == 3)
 ask('/setup', dict(step=None))
-ok('air pressure within its limits', ask('/settings', dict(pressure=9))[0] == 200 and control.cal['pressure'] == 2.2
-   and json.load(open(control.calibration_file))['pressure'] == 2.2)
+ok('air pressure within its limits', ask('/settings', dict(pressure=9))[0] == 200 and control.cal['pressure'] == 1.9
+   and json.load(open(control.calibration_file))['pressure'] == 1.9)
 ok('bean profile: new, changed, chosen, removed',
    json.loads(ask('/profile', dict(name='Kenya AA', settings=dict(strict=99)))[2])['error'] is None
    and control.profiles.get('kenya-aa')['settings']['strict'] == 6

@@ -12,7 +12,9 @@ MAX_DUTY = 0.25                    # magnets are 12 V types on 24 V: never more 
 MAX_PULSE_US = 6000                # and never longer than this at a time, however slowly they shake
 SLOW_HZ = 20                       # below this the second core makes the pulses: PWM cannot go that slow
 MAX_PUFF_US = 60000                # a valve is never open longer than this
-P_MAX = 2.6                        # bar, pump always off above this
+P_MAX = 2.1                        # bar, pump always off above this: the compressor is made for no more
+TARGET_MAX = 1.9                   # bar, the Pi cannot ask for more
+VOLT_OK = (0.3, 4.7)               # outside of this the pressure sensor is not connected properly: pump off
 PUMP_MAX_MS = 25 * 60 * 1000       # manual allows 30 minutes, then it must cool
 PUMP_REST_MS = 15 * 60 * 1000      # so long it stays off after that
 HEARTBEAT_MS = 1000                # no message from the Pi: everything off
@@ -129,7 +131,7 @@ def handle(line):
     if c == 'T': print('T', a[1], time.ticks_us())                       # clock check
     elif c == 'F': print('F', int(puff(int(a[1]), int(a[2]), int(a[3]))))  # F valve time length
     elif c == 'V': tray(0, float(a[1]), float(a[2])); tray(1, float(a[3]), float(a[4]))
-    elif c == 'P': state['target'] = min(float(a[1]), 2.4)
+    elif c == 'P': state['target'] = min(float(a[1]), TARGET_MAX)
     elif c == 'L': LED.value(int(a[1]))
     elif c == 'S': print('S %.3f %d %d %d %.2f' % (state['p'], PUMP.value(), state['pump_ms'] // 1000, state['late'], state['v']))
     elif c == 'D': print('D', *dip(int(a[1]), int(a[2])))
@@ -166,5 +168,5 @@ def main():
             if state['pump_ms'] > PUMP_MAX_MS: state['hot'] = True
             elif state['pump_ms'] <= PUMP_MAX_MS - PUMP_REST_MS // 2: state['hot'] = False   # the count falls at half speed
             hot = state['hot']; tg = state['target']
-            if p > P_MAX or tg <= 0 or hot or p > tg: PUMP.value(0)
+            if not VOLT_OK[0] <= state['v'] <= VOLT_OK[1] or p > P_MAX or tg <= 0 or hot or p > tg: PUMP.value(0)
             elif p < tg - .15: PUMP.value(1)

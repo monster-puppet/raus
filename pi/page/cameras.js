@@ -1,4 +1,4 @@
-// The live pictures of both cameras: on the tab Live, in the guided setup, and brightened on the page Test parts.
+// The live pictures of both cameras: on the tab Live, in the guided setup, and brightened on the page Debug.
 // The cameras are on as long as somebody looks: asking for a picture switches them on,
 // and they go off by themselves a few seconds later.
 import { $, make, write } from './dom.js';
@@ -6,7 +6,7 @@ import { busy, machine } from './machine.js';
 import { sub, tab } from './tabs.js';
 
 let seen = 0;                     // when there was last a picture, or nobody who looked
-let bright = false;               // the brightened pictures on the page Test parts are open
+let bright = false;               // the brightened pictures on the page Debug are open
 
 export function showBright(on) {
   bright = on;

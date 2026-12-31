@@ -77,6 +77,7 @@ class Update:
         self.able = 'RAUS_LAUNCH' in os.environ            # started by the launcher: only then can it change versions
         self.launcher = launcher() if self.able else None
         self.version = self.launcher.version(TOP) if self.launcher else where.version()
+        self.notes = where.notes(self.version)             # what it has brought
         self.found = self.db.get('update')
         if self.found and not self.newer(self.found['version']):
             self.found = None
@@ -92,7 +93,7 @@ class Update:
             found = dict(version=found['version'], notes=found['notes'], date=found.get('date'),
                          failed=found['version'] in (state.get('failed') or []))
         itself = self.db.get('by_itself') or {}            # the version that was installed without asking, and when
-        return dict(version=self.version, auto=self.db.get('auto_update') is True,
+        return dict(version=self.version, notes=self.notes, auto=self.db.get('auto_update') is True,
                     itself=itself.get('at') if itself.get('version') == self.version else None, found=found, checked=self.checked, work=self.work, error=self.error,
                     note=state.get('note'), trial=bool(state.get('trial')), able=self.able)
 

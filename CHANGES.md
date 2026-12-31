@@ -1,5 +1,13 @@
 # Changes
 
+## 2.7.8
+- One big switch for everything that is on or off
+- Sliders glide to their new place, and the knob grows under the finger
+- Firmware always shows what the version that runs has brought
+- Test parts is now called Debug
+- The air pressure can be set to 1.9 bar at most, and the compressor always stops above 2.1 bar
+- Without a signal from the pressure sensor the compressor stays off, and the screen says why
+
 ## 2.7.7
 - Test parts: the pressure sensor, with its pressure and its voltage, and whether it is connected
 

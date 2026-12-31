@@ -33,6 +33,7 @@
   <link rel="modulepreload" href="/page/spring.js">
   <link rel="modulepreload" href="/page/stream.js">
   <link rel="modulepreload" href="/page/swipe.js">
+  <link rel="modulepreload" href="/page/switch.js">
   <link rel="modulepreload" href="/page/tabs.js">
   <link rel="modulepreload" href="/page/update.js">
   <link rel="modulepreload" href="/page/wifi.js">
@@ -269,9 +270,13 @@
           </div>
         </div>
         <div class="sub" id="m_test">
-          <h2>Light</h2>
-          <p class="dim gap">Needs the Pico and 24 V, no cameras. It goes off by itself after 15 minutes.</p>
-          <div class="opt duo" id="tlight" role="radiogroup" aria-label="Light"></div>
+          <div class="onoff">
+            <div>
+              <h2>Light</h2>
+              <p class="dim">Needs the Pico and 24 V, no cameras. It goes off by itself after 15 minutes.</p>
+            </div>
+            <button class="sw big" id="tlight" aria-label="Light"></button>
+          </div>
           <h2>Trays</h2>
           <p class="dim gap">Tap a tray to start and stop it. Tray 1 is the upper one. They stop by themselves after 15 minutes.</p>
           <div class="opt duo" id="ttrays"></div>
@@ -279,10 +284,14 @@
           <h2>Valves</h2>
           <p class="dim gap">Every tap opens one valve for a moment. You should hear a click. Valve 1 is at the back.</p>
           <div class="opt duo" id="tvalves"></div>
-          <h2>Pressure sensor</h2>
-          <p class="dim gap">Shows what the sensor measures now. Without air it gives about 0.5 V. It stops by itself after 15 minutes.</p>
-          <div class="opt duo" id="tgauge" role="radiogroup" aria-label="Pressure sensor"></div>
-          <p class="gap" id="tbar" role="status" style="margin-top:14px;font-weight:500" hidden></p>
+          <div class="onoff">
+            <div>
+              <h2>Pressure sensor</h2>
+              <p class="dim">Shows what the sensor measures now. Without air it gives about 0.5 V. It stops by itself after 15 minutes.</p>
+            </div>
+            <button class="sw big" id="tgauge" aria-label="Pressure sensor"></button>
+          </div>
+          <p class="gap" id="tbar" role="status" style="font-weight:500" hidden></p>
           <h2>Compressor</h2>
           <p class="dim gap">Runs for 3 seconds. Only with the hose and the pressure sensor connected.</p>
           <button class="b l" id="tpump">Run the compressor</button>
@@ -320,9 +329,13 @@
           <div class="opt" id="stby" role="radiogroup" aria-label="Standby after"></div>
         </div>
         <div class="sub" id="m_data">
-          <h2>Collect data</h2>
-          <p class="dim gap">For working on the machine. Every batch then keeps what the cameras saw of every bean, a photo of every bean, the air pressure and short bursts of whole camera pictures. That takes room. When the disk gets full, the oldest batches are deleted.</p>
-          <div class="opt duo" id="coll" role="radiogroup" aria-label="Collect data"></div>
+          <div class="onoff">
+            <div>
+              <h2>Collect data</h2>
+              <p class="dim">For working on the machine. Every batch then keeps what the cameras saw of every bean, a photo of every bean, the air pressure and short bursts of whole camera pictures. That takes room. When the disk gets full, the oldest batches are deleted.</p>
+            </div>
+            <button class="sw big" id="coll" aria-label="Collect data"></button>
+          </div>
           <p class="dim gap" id="colln"></p>
           <button class="b l" id="colld">Delete all collected data</button>
         </div>
@@ -336,9 +349,14 @@
             <button class="b l s" id="vck">Check now</button>
           </div>
           <div class="gate" id="upd" hidden></div>
-          <h2>Automatic updates</h2>
-          <p class="dim gap">Installs new versions when nobody is using the machine.</p>
-          <div class="opt duo" id="auto" role="radiogroup" aria-label="Automatic updates"></div>
+          <div class="onoff">
+            <div>
+              <h2>Automatic updates</h2>
+              <p class="dim">Installs new versions when nobody is using the machine.</p>
+            </div>
+            <button class="sw big" id="auto" aria-label="Automatic updates"></button>
+          </div>
+          <div class="news" id="vnew" hidden></div>
         </div>
       </div>
     </section>

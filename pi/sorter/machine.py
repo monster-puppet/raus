@@ -30,6 +30,8 @@ FIRMWARE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 
 
 now = lambda: time.clock_gettime(time.CLOCK_BOOTTIME)      # the clock that the cameras use
 
+VOLT_OK = (0.3, 4.7)               # what the pressure sensor can give, as in pico/app.py
+
 
 class Pico:
     """The Pico does everything that has to happen at an exact moment: valves, trays, pump and light.
@@ -47,6 +49,7 @@ class Pico:
         self.offset = 0.0              # the clock of the Pico minus our clock, in microseconds
         self.locked = False
         self.status = [0.0] * 5        # bar, pump on, seconds the pump has run, puffs that came too late, volts of the pressure sensor
+        self.air = False               # was the compressor asked for?
         self.error = None
         self.check()
         self.sync()
@@ -131,6 +134,8 @@ class Pico:
         with self.lock:
             self._allowed(line)
             self.serial.write((line + '\n').encode())
+        if line[0] == 'P':
+            self.air = float(line[1:]) > 0
 
     def sync(self, tries=15):
         """Compares the two clocks. The quickest of the answers tells it best."""
@@ -149,12 +154,16 @@ class Pico:
 
     def _beat(self):
         """Four times a second: how is the air? Every ten seconds the clocks are compared again."""
-        beats = 0
+        beats = deaf = 0
         while self.alive:
             time.sleep(0.25)
             beats += 1
             try:
                 self.status = [float(x) for x in self.ask('S', 'S')]
+                bad = self.air and len(self.status) > 4 and not VOLT_OK[0] <= self.status[4] <= VOLT_OK[1]
+                deaf = deaf + 1 if bad else 0
+                if deaf >= 3:
+                    self.error = 'The pressure sensor gives no proper signal, so the compressor stays off. Check its wires.'
                 if beats % 40 == 0:
                     self.sync(5)
             except Exception as e:
@@ -327,6 +336,8 @@ class Machine:
         self.pico.tell(f'P {bar}')
         end = time.time() + wait
         while time.time() < end and self.bar() < bar - 0.1:
+            if self.pico.error:
+                raise RuntimeError(self.pico.error)
             time.sleep(0.2)
         return self.bar()
 
