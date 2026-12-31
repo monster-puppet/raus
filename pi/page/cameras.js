@@ -1,4 +1,4 @@
-// The live pictures of both cameras: on the tab Live, in the guided setup, and brightened on the page Debug.
+// The live pictures of both cameras: brightened on the page Debug, and in the guided setup.
 // The cameras are on as long as somebody looks: asking for a picture switches them on,
 // and they go off by themselves a few seconds later.
 import { $, make, write } from './dom.js';
@@ -31,12 +31,12 @@ function tellHow(picture, how) {
 export function lookAtCameras() {
   const setup = machine.setup != null;
   if (bright && (setup || busy() || tab != 'mach' || sub != 'test')) showBright(false);
-  const here = (tab == 'cams' || bright) && !setup;
+  const here = bright && !setup;
   const off = busy() && !machine.cams;
   const want = (here && !off || setup && machine.cams && busy()) && !document.hidden && $('dark').hidden;
   let live = 0;
   for (const camera of 'AB') {
-    const picture = $((setup ? 'w' : bright ? 't' : '') + camera);
+    const picture = $((setup ? 'w' : 't') + camera);
     if (!picture) continue;
     picture.hidden = !(Date.now() - (picture.loadedAt || 0) < 1500);
     live += !picture.hidden;
@@ -58,7 +58,7 @@ export function lookAtCameras() {
   if (!here) return;
   // only the pictures, and words only when there are none to come
   const trouble = live ? '' : off ? 'The cameras are off while the machine does this.' : machine.eye || (Date.now() - seen > 4000 ? 'Starting the cameras' : '');
-  const line = $(bright ? 'tmsg' : 'cmsg');
+  const line = $('tmsg');
   line.hidden = !trouble;
   write(line, trouble);
 }

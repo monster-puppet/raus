@@ -1873,10 +1873,10 @@ body.setup #pw {
 
 /* The touchscreen of the machine: tabs that are easy to hit with a finger */
 @media (min-width: 760px) and (any-pointer: coarse) {
-  /* Five tabs, and one more place of the same size: for the power button, or for Stop. So nothing moves when they change places. */
+  /* Four tabs, and one more place of the same size: for the power button, or for Stop. So nothing moves when they change places. */
   header {
     gap: 0;
-    min-height: 88px;
+    min-height: 104px;
     padding-right: 14px;
   }
 
@@ -1886,17 +1886,25 @@ body.setup #pw {
 
   /* The higher header takes its room from these, so that nothing has to be scrolled */
   .stage {
-    height: min(400px,calc(100vh - 246px));
+    height: min(400px,calc(100vh - 262px));
   }
 
   #tiles button {
-    min-height: 88px;
+    min-height: 84px;
+  }
+
+  .card {
+    padding: 11px 18px;
+  }
+
+  .parts > div > .card:last-child {
+    margin-bottom: 0;
   }
 
   nav {
-    flex: 5 1 0;
+    flex: 4 1 0;
     gap: 0;
-    font-size: 17px;
+    font-size: 20px;
   }
 
   nav button,
@@ -1904,15 +1912,15 @@ body.setup #pw {
   body:not(.setup) #stop {
     flex: 1 1 0;
     min-width: 0;
-    height: 88px;
+    height: 104px;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    font-size: 17px;
+    gap: 6px;
+    font-size: 20px;
   }
 
   #pw {
@@ -1924,7 +1932,7 @@ body.setup #pw {
   }
 
   body:not(.setup) #stop {
-    height: 76px;
+    height: 90px;
     border-radius: 14px;
   }
 
@@ -1937,8 +1945,8 @@ body.setup #pw {
   #pw svg.i,
   body:not(.setup) #stop svg.i {
     display: block;
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
   }
 
   nav button.new:before {
@@ -1949,6 +1957,23 @@ body.setup #pw {
   #ind {
     bottom: 2px;
     height: 4px;
+  }
+
+  [data-own] header svg.logo {
+    height: 26px;
+  }
+
+  [data-own] .home .seal {
+    width: 78px;
+    height: 78px;
+  }
+
+  [data-own] #now {
+    font-size: 19px;
+  }
+
+  [data-own][data-logo=ladn] .home {
+    min-width: 147px;
   }
 }
 
@@ -2226,11 +2251,6 @@ main > section.out_ {
   max-width: 1180px;
   margin: 0 auto;
   overflow: visible clip;
-}
-
-#cams.beside_ {
-  min-height: 0;
-  margin-bottom: 0;
 }
 
 @keyframes out_ {
@@ -2572,29 +2592,16 @@ li.ok i {
   }
 }
 
-#cams .cams svg {
+#tcams .cams svg {
   animation: p 1.6s infinite;
 }
 
 /* The two pictures as large as they fit, next to each other, up to the edges of the page */
-#cams,
 #tcams {
   max-width: none;
   margin: 0 -22px;
 }
 
-#cams {
-  min-height: calc(100% + 24px);
-  margin-bottom: -24px;
-}
-
-#cams:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-#cams .cams,
 #tcams .cams {
   width: 100%;
   max-width: calc((100vh - 110px) * 32 / 9);
@@ -2602,17 +2609,14 @@ li.ok i {
   margin: 0 auto;
 }
 
-#cams .cams div,
 #tcams .cams div {
   border-radius: 8px;
 }
 
-#cams .cams img,
 #tcams .cams img {
   object-fit: contain;
 }
 
-#cmsg,
 #tmsg {
   margin: 14px 22px 0;
 }
@@ -2622,21 +2626,18 @@ li.ok i {
 }
 
 @media (min-width: 760px), (orientation: landscape) {
-  #cams .cams,
   #tcams .cams {
     grid-template-columns: 1fr 1fr;
   }
 }
 
 @media (min-width: 760px) {
-  #cams,
   #tcams {
     margin-right: -28px;       /* the scroll bar has its own room there */
   }
 }
 
 @media (max-width: 759px) {
-  #cams,
   #tcams {
     margin-right: -20px;
     margin-left: -20px;
@@ -2644,7 +2645,6 @@ li.ok i {
 }
 
 @media (max-width: 759px) and (orientation: portrait) {
-  #cams .cams,
   #tcams .cams {
     max-width: none;
   }

@@ -1,5 +1,9 @@
 # Changes
 
+## 2.7.18
+- No tab Live any more: the cameras are under Settings > Debug
+- Larger buttons in the bar at the top
+
 ## 2.7.16
 - Debug: the compressor runs for 5 seconds
 

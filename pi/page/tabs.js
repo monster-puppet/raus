@@ -8,7 +8,6 @@ export const TABS = {
   sort: ['Sort', 'play'],
   beans: ['Beans', 'bean'],
   hist: ['History', 'bag'],
-  cams: ['Live', 'cam'],
   mach: ['Settings', 'tune'],
   con: ['Connect', 'link'],
 };
