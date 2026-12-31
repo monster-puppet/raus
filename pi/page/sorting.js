@@ -83,7 +83,9 @@ export function drawStage(working, batch, sorting) {
   document.querySelector('.stage').classList.toggle('live', sorting);
   const title = (machine.virtual ? 'Pretend machine, ' : '') + 'RAUS';
   if (document.title != title) document.title = title;
-  $('stop').hidden = !working;
+  // a test of single parts stays ready for a few seconds after the last one: then there is nothing to stop
+  const still = machine.job == 'test' && machine.state == 'running' && !machine.light && !machine.pumping && !machine.shake.on.includes(true);
+  $('stop').hidden = !working || still;
   $('ask').hidden = !machine.question;
   if (machine.question) write($('ask').children[1], machine.question);
 }

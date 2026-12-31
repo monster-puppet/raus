@@ -199,10 +199,12 @@ def test(control):
                 else:
                     machine.pico.tell(f'P {TEST_BAR}')
                     pump_until = now + TEST_PUMP
+                    control.pumping = True
                 quiet_since = now
             if pump_until and now > pump_until:
                 machine.pico.tell('P 0')
                 pump_until = 0
+                control.pumping = False
                 quiet_since = now
             if machine.pico.error:
                 raise RuntimeError(machine.pico.error)
@@ -214,7 +216,7 @@ def test(control):
             time.sleep(0.05)
     finally:
         control.tests = None
-        control.light = False
+        control.light = control.pumping = False
         control.shake = dict(control.shake, on=[False, False])
 
 

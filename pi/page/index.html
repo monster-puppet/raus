@@ -272,43 +272,57 @@
         </div>
         <div class="sub" id="m_test">
           <div class="parts">
-          <!-- The air pressure as on a real gauge: 0 to 2.5 bar, too much from 2.1 on -->
-          <div class="dial" id="dial" role="img" aria-label="Air pressure">
-            <svg viewBox="0 0 200 182">
-              <path class="way" d="M43.4 156.6A80 80 0 1 1 156.6 156.6"/>
-              <path class="much" d="M180.0 102.5A80 80 0 0 1 156.6 156.6"/>
-              <path class="now" pathLength="100" d="M43.4 156.6A80 80 0 1 1 156.6 156.6"/>
-              <path class="tick" d="M52.6 147.4L56.9 143.1M33.8 89.5L39.8 90.5M69.6 40.3L72.3 45.6M130.4 40.3L127.7 45.6M166.2 89.5L160.2 90.5M147.4 147.4L143.1 143.1"/>
-              <text x="64.6" y="138.9">0</text><text x="50.6" y="95.7">0.5</text><text x="77.3" y="58.9">1</text><text x="122.7" y="58.9">1.5</text><text x="149.4" y="95.7">2</text><text x="135.4" y="138.9">2.5</text>
-            </svg>
-            <p><b id="tbar"></b><span>bar</span></p>
-            <p id="tpsi"></p>
-          </div>
-          <div>
-          <div class="onoff">
-            <h2>Light</h2>
-            <button class="sw big" id="tlight" aria-label="Light"></button>
-          </div>
-          <div class="onoff">
-            <h2>Tray 1, upper</h2>
-            <button class="sw big" id="ttray1" aria-label="Tray 1"></button>
-          </div>
-          <div class="onoff">
-            <h2>Tray 2, lower</h2>
-            <button class="sw big" id="ttray2" aria-label="Tray 2"></button>
-          </div>
-          <div id="tshake"></div>
-          <div class="onoff">
-            <h2>Valves</h2>
-            <div class="opt" id="tvalves"></div>
-          </div>
-          <div class="onoff">
-            <h2>Compressor</h2>
-            <button class="b l" id="tpump">Run for 3 seconds</button>
-          </div>
-          <div class="onoff">
-            <h2>Cameras</h2>
-            <button class="b l" id="tshow">Preview</button>
+            <div>
+              <div class="card">
+              <div class="onoff">
+                <h2>Light</h2>
+                <button class="sw big" id="tlight" aria-label="Light"></button>
+              </div>
+              </div>
+              <div class="card">
+              <div class="onoff">
+                <h2>Tray 1, upper</h2>
+                <button class="sw big" id="ttray1" aria-label="Tray 1"></button>
+              </div>
+              <div class="onoff">
+                <h2>Tray 2, lower</h2>
+                <button class="sw big" id="ttray2" aria-label="Tray 2"></button>
+              </div>
+                <div id="tshake"></div>
+              </div>
+            </div>
+            <div>
+              <div class="card">
+                <div class="air">
+                  <!-- The air pressure as on a real gauge: 0 to 2.5 bar, too much from 2.1 on -->
+                  <div class="dial" id="dial" role="img" aria-label="Air pressure">
+                    <svg viewBox="13 13 174 156">
+                      <path class="way" d="M43.4 156.6A80 80 0 1 1 156.6 156.6"/>
+                      <path class="much" d="M180.0 102.5A80 80 0 0 1 156.6 156.6"/>
+                      <path class="now" pathLength="100" d="M43.4 156.6A80 80 0 1 1 156.6 156.6"/>
+                      <path class="tick" d="M52.6 147.4L56.9 143.1M33.8 89.5L39.8 90.5M69.6 40.3L72.3 45.6M130.4 40.3L127.7 45.6M166.2 89.5L160.2 90.5M147.4 147.4L143.1 143.1"/>
+                      <text x="64.6" y="138.9">0</text><text x="50.6" y="95.7">0.5</text><text x="77.3" y="58.9">1</text><text x="122.7" y="58.9">1.5</text><text x="149.4" y="95.7">2</text><text x="135.4" y="138.9">2.5</text>
+                      <path class="needle" d="M97 112L99 40H101L103 112Z"/>
+                      <circle cx="100" cy="100" r="7"/>
+                    </svg>
+                    <p><b id="tbar"></b> <span>bar</span></p>
+                    <p id="tpsi"></p>
+                  </div>
+                  <div>
+                    <h2>Compressor</h2>
+                    <button class="b" id="tpump">Run for 3 seconds</button>
+                  </div>
+                </div>
+                <h2>Valves</h2>
+                <div class="opt" id="tvalves"></div>
+              </div>
+              <div class="card">
+              <div class="onoff">
+                <h2>Cameras</h2>
+                <button class="b" id="tshow">Preview</button>
+              </div>
+              </div>
+            </div>
           </div>
           <div id="tcams" style="margin-top:18px" hidden>
             <div class="cams">
@@ -326,8 +340,6 @@
               </figure>
             </div>
             <p class="dim" id="tmsg" role="status" hidden></p>
-          </div>
-          </div>
           </div>
         </div>
         <div class="sub" id="m_wifi">

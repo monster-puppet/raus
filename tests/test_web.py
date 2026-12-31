@@ -223,7 +223,8 @@ ok('both, within the limits', until(lambda: 'V 100.0 1.000 100.0 1.000' in sent)
 shake(False, False)
 ok('and they stop', until(lambda: 'V 50.0 0.000 50.0 0.000' in sent))
 control.test(dict(do='pump'))
-ok('the compressor starts and stops by itself', until(lambda: 'P 1.0' in sent) and until(lambda: 'P 0' in sent, 6))
+ok('the compressor starts and stops by itself', until(lambda: 'P 1.0' in sent) and until(lambda: control.show()['pumping'], 1)
+   and until(lambda: 'P 0' in sent, 6) and until(lambda: not control.show()['pumping'], 1))
 ok('nothing else starts meanwhile', control.start('trays') == 'busy')
 control.test(dict(do='light', on=False))
 ok('the light goes off, and the test ends by itself', until(lambda: 'L 0' in sent) and until(lambda: not control.busy(), 12) and control.state == 'idle')
@@ -496,7 +497,7 @@ ok('the page can read the state', status == 200 and state['state'] in ('idle', '
 ok('with everything the page shows', set(state) >= {
     'version', 'setup', 'leaving', 'dark', 'prefs', 'state', 'job', 'virtual', 'ready', 'profiles', 'profile', 'using', 'wrong',
     'lesson', 'photos', 'roast', 'retime', 'lines', 'question', 'error', 'result', 'batch', 'batch_id', 'by', 'countdown',
-    'resting', 'how', 'tray', 'shake', 'set', 'limits', 'cams', 'eye'}, sorted(state))
+    'resting', 'how', 'tray', 'shake', 'pumping', 'set', 'limits', 'cams', 'eye'}, sorted(state))
 status, headers, body = ask('/')
 ok('the page itself', status == 200 and headers['Content-Type'].startswith('text/html') and b'<html' in body.lower())
 ok('its font and its picture', ask('/inter.woff2')[1]['Content-Type'] == 'font/woff2' and ask('/hero.jpg')[1]['Content-Type'] == 'image/jpeg')

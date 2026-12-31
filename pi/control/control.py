@@ -88,6 +88,7 @@ class Control:
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
         self.tray = [50.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
         self.light = False                     # the light, as the page Test wants it
+        self.pumping = False                   # the compressor runs for the page Test
         self.shake = dict(on=[False, False], hz=50.0, power=0.5)     # the trays, as the page Test wants them
         self.tests = None                      # what the page Test still wants to try. None: that job takes nothing more
         self.testing = threading.Lock()
@@ -556,7 +557,7 @@ class Control:
             lines=self.lines[-30:], question=self.question, error=self.error, result=self.result,
             batch=self.batch, batch_id=self.batch_id, by=self.by,
             countdown=max(1, math.ceil(countdown_end - time.time())) if countdown_end and self.busy() else None,
-            resting=time.time() < self.resting_until, tray=self.tray, light=self.light, shake=self.shake, set={'pressure': cal['pressure']}, limits=LIMITS,
+            resting=time.time() < self.resting_until, tray=self.tray, light=self.light, pumping=self.pumping, shake=self.shake, set={'pressure': cal['pressure']}, limits=LIMITS,
             cams=bool(getattr(seeing, 'last', None)), eye=self.eye.error, how=seeing.how() if hasattr(seeing, 'how') else {})
         sorter = self.sorter
         if sorter:
@@ -569,7 +570,7 @@ class Control:
                 late=stats['too_late'], miss=stats['miss'], hit=stats['hit'])
         pico = getattr(seeing, 'pico', None)
         if pico:
-            state['bar'], state['hot'] = round(pico.status[0], 1), pico.status[2] > HOT_AFTER
+            state['bar'], state['hot'] = round(pico.status[0], 2), pico.status[2] > HOT_AFTER
             state['volts'] = round(pico.status[4], 2) if len(pico.status) > 4 else None
         return state
 

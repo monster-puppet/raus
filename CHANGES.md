@@ -1,5 +1,9 @@
 # Changes
 
+## 2.7.15
+- Debug in two columns, all on one screen, and the pressure gauge has a needle
+- Stop only shows while a part really runs, no longer after a click of a valve
+
 ## 2.7.14
 - Debug always shows the air pressure, on a gauge with bar and psi
 
