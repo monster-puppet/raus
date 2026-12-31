@@ -161,6 +161,17 @@ button:disabled {
   opacity: .8;
 }
 
+/* The display of the machine has round corners: black outside, above everything, and touches go through */
+[data-own] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  border-radius: 20px;
+  box-shadow: 0 0 0 20px #000;
+  pointer-events: none;
+}
+
 /* ---- The header, the tabs, and the room for the open tab */
 
 header {

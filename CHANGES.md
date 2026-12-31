@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.10
+- The display has round corners
+
 ## 2.7.9
 - Choose the logo under General: RAUS or the red LADN stamp
 - A shorter menu in Settings: Machine holds the air pressure and the trays, General holds the logo, the colours and standby
