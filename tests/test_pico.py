@@ -161,6 +161,7 @@ ok('pump starts', any(event[2] == 1 for event in pump()))
 sensor_volts[0] = 0.5 + 2.7 / 12 * 4
 time.sleep(0.4)
 ok('pump stops at too much pressure', pump()[-1][2] == 0)
+ok('the Pi gets the volts of the sensor', abs(pico['state']['v'] - sensor_volts[0]) < .03 and abs(pico['state']['p'] - 2.7) < .1, pico['state'])
 
 sensor_volts[0] = 0.5
 state = pico['state']

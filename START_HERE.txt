@@ -106,7 +106,7 @@ WHAT IS TESTED
   FRAME_RATE = 120 to 90 in pi/sorter/machine.py.
 
 AIR
-- pressure sensor: HK1100C, 0-12 bar. Another sensor: change the formula in read_bar() in pico/app.py
+- pressure sensor: HK1100C, 0-12 bar. Another sensor: change the formula in to_bar() in pico/app.py
 - starts at 1.5 bar. Change it under Settings (1.0 to 2.2 bar), then calibrate again
 - valves: the calibration measures how late each one opens. The program can handle up to about 25 ms (calculated, not tested)
 

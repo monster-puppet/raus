@@ -112,6 +112,19 @@ export function startSettings() {
     button.setAttribute('role', 'radio');
     $('tlight').append(button);
   }
+  for (const [on, words] of [[false, 'Off'], [true, 'On']]) {
+    const button = make('button', {
+      textContent: words,
+      onclick: () => {
+        touch();
+        showGauge(on);
+        testPart({ do: 'gauge', on });
+      },
+    });
+    button.dataset.v = on;
+    button.setAttribute('role', 'radio');
+    $('tgauge').append(button);
+  }
   for (const n of [1, 2]) {
     const button = make('button', {
       textContent: 'Tray ' + n,
@@ -181,6 +194,20 @@ function showLight(on) {
   for (const button of $('tlight').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
 }
 
+function showGauge(on) {
+  for (const button of $('tgauge').children) attribute(button, 'aria-checked', button.dataset.v == String(!!on));
+}
+
+// The pressure, and what the voltage of the sensor says about its wires.
+function airNow() {
+  const { bar, volts } = machine;
+  if (volts == null) return bar.toFixed(1) + ' bar';
+  const wires = volts < .3 ? 'No signal from the sensor, check its wires.'
+    : volts > 4.7 ? 'The signal is too high, check the wires and the resistors.'
+    : 'The sensor answers.';
+  return bar.toFixed(1) + ' bar, ' + volts.toFixed(2) + ' V. ' + wires;
+}
+
 // How much data is kept, and how much room is left. Asked when Settings opens and after every change.
 export async function loadCollected() {
   let kept = null;
@@ -217,8 +244,9 @@ export function drawMenu() {
   const testing = m.job == 'test' && busy();
   writeTile('test', m.light ? 'The light is on' : m.shake.on.includes(true) ? 'A tray is shaking' : 'Light, trays, valves, air');
   for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && (!testing || button.id == 'tshow');
-  const air = testing && m.bar != null ? 'Now ' + m.bar.toFixed(1) + ' bar.' : '';
+  const air = testing && m.bar != null ? airNow() : '';
   if ($('tbar').textContent != air) $('tbar').textContent = air;
+  $('tbar').hidden = !air;
   const now = network && network.now;
   writeTile('wifi', !now ? '' : now.ssid ? now.ssid : now.wired ? 'Connected by cable' : 'Not connected');
   const update = link && link.update;
@@ -230,6 +258,7 @@ export function drawMenu() {
     showStandby(m.prefs.standby);
     showCollect(m.prefs.collect);
     showLight(m.light);
+    showGauge(m.gauge);
     showShake(m.shake);
   }
 }

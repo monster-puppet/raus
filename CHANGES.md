@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.7
+- Test parts: the pressure sensor, with its pressure and its voltage, and whether it is connected
+
 ## 2.7.6
 - Test parts: the trays, one by one or together, with 1 to 100 shakes per second and any strength
 - Every camera preview shows how its pictures are taken: ISO, exposure time, pictures per second and focus

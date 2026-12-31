@@ -46,7 +46,7 @@ class Pico:
         self.lock = threading.Lock()
         self.offset = 0.0              # the clock of the Pico minus our clock, in microseconds
         self.locked = False
-        self.status = [0.0] * 4        # bar, pump on, seconds the pump has run, puffs that came too late
+        self.status = [0.0] * 5        # bar, pump on, seconds the pump has run, puffs that came too late, volts of the pressure sensor
         self.error = None
         self.check()
         self.sync()

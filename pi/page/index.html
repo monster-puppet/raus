@@ -279,8 +279,12 @@
           <h2>Valves</h2>
           <p class="dim gap">Every tap opens one valve for a moment. You should hear a click. Valve 1 is at the back.</p>
           <div class="opt duo" id="tvalves"></div>
+          <h2>Pressure sensor</h2>
+          <p class="dim gap">Shows what the sensor measures now. Without air it gives about 0.5 V. It stops by itself after 15 minutes.</p>
+          <div class="opt duo" id="tgauge" role="radiogroup" aria-label="Pressure sensor"></div>
+          <p class="gap" id="tbar" role="status" style="margin-top:14px;font-weight:500" hidden></p>
           <h2>Compressor</h2>
-          <p class="dim gap">Runs for 3 seconds. Only with the hose and the pressure sensor connected. <span id="tbar"></span></p>
+          <p class="dim gap">Runs for 3 seconds. Only with the hose and the pressure sensor connected.</p>
           <button class="b l" id="tpump">Run the compressor</button>
           <h2 style="margin-top:30px">Cameras</h2>
           <p class="dim gap">Brightened, only for looking and aiming. Sorting uses the dark pictures of the tab Live. The light is on meanwhile.</p>

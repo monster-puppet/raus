@@ -21,7 +21,7 @@ valves = [Pin(p, Pin.OUT, value=0) for p in VALVE_PINS]
 N = 32
 q_on = [0] * N; q_off = [0] * N; q_v = [-1] * N      # ring of planned puffs (-1 = free)
 q_state = [0] * N
-state = dict(target=0.0, p=0.0, pump_ms=0, late=0, run=True, hot=False)
+state = dict(target=0.0, p=0.0, v=0.0, pump_ms=0, late=0, run=True, hot=False)
 slow = [0, 0]; pulse = [0, 0]      # trays that shake slowly: time between two pulses (0 = PWM does it) and their length, in us
 last_msg = time.ticks_ms()
 
@@ -77,10 +77,13 @@ def all_off():
     for i in range(N): q_v[i] = -1; q_state[i] = 0
     for v in valves: v.value(0)
 
-def read_bar():
+def read_volt():
+    """what the pressure sensor gives. About 0.5 V without pressure, near 0 V when it is not connected"""
     s = 0
     for _ in range(8): s += SENSOR.read_u16()
-    volt = s / 8 / 65535 * 3.3 * 1.5                     # 10k / 20k divider
+    return s / 8 / 65535 * 3.3 * 1.5                     # 10k / 20k divider
+
+def to_bar(volt):
     return max(0.0, 15.0 * volt / 5.0 - 1.5)             # HK1100C on 5 V: 0.5-4.5 V = 0-12 bar
 
 def dip(v, length):
@@ -128,7 +131,7 @@ def handle(line):
     elif c == 'V': tray(0, float(a[1]), float(a[2])); tray(1, float(a[3]), float(a[4]))
     elif c == 'P': state['target'] = min(float(a[1]), 2.4)
     elif c == 'L': LED.value(int(a[1]))
-    elif c == 'S': print('S %.3f %d %d %d' % (state['p'], PUMP.value(), state['pump_ms'] // 1000, state['late']))
+    elif c == 'S': print('S %.3f %d %d %d %.2f' % (state['p'], PUMP.value(), state['pump_ms'] // 1000, state['late'], state['v']))
     elif c == 'D': print('D', *dip(int(a[1]), int(a[2])))
     elif c == 'X': all_off()
     elif c == 'I':
@@ -156,7 +159,8 @@ def main():
         now = time.ticks_ms()
         if time.ticks_diff(now, last_msg) > HEARTBEAT_MS: all_off()
         if time.ticks_diff(now, t_p) >= 20:
-            dt = time.ticks_diff(now, t_p); t_p = now; state['p'] = p = state['p'] * .6 + read_bar() * .4
+            dt = time.ticks_diff(now, t_p); t_p = now; volt = read_volt()
+            state['v'] = state['v'] * .6 + volt * .4; state['p'] = p = state['p'] * .6 + to_bar(volt) * .4
             if PUMP.value(): state['pump_ms'] += dt
             else: state['pump_ms'] = max(0, state['pump_ms'] - dt // 2)
             if state['pump_ms'] > PUMP_MAX_MS: state['hot'] = True

@@ -27,7 +27,7 @@ class Pretend(Twin):
         self.last = {}
         self.bright = False
         self.ring = {cam: collections.deque(maxlen=24) for cam in 'AB'}
-        self.pico = types.SimpleNamespace(status=[0.0, 0, 0, 0], tell=lambda line: None, error=None)
+        self.pico = types.SimpleNamespace(status=[0.0, 0, 0, 0, 0.5], tell=lambda line: None, error=None)
         self.paper = False             # the strip of white paper is in front of camera B
         self._running = True
         self._fast = False             # no need to wait for the clock when the owner is not watching beans

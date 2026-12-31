@@ -60,7 +60,7 @@ class Serial:
         if words[0] == 'T':
             self.answers.append(f'T {words[1]} {int(time.perf_counter() * 1e6) & 0x3FFFFFFF}')
         if words[0] == 'S':
-            self.answers.append(f'S 2.000 1 5 {late[0]}')
+            self.answers.append(f'S 2.000 1 5 {late[0]} 1.17')
         if words[0] == 'I':
             self.answers.append('I ' + program[0])
         if words[0] == 'U':
@@ -225,6 +225,12 @@ ok('nothing else starts meanwhile', control.start('trays') == 'busy')
 control.test(dict(do='light', on=False))
 ok('the light goes off, and the test ends by itself', until(lambda: 'L 0' in sent) and until(lambda: not control.busy(), 12) and control.state == 'idle')
 ok('closed', free())
+control.test(dict(do='gauge', on=True))
+ok('the pressure sensor is read', until(lambda: control.show().get('volts') == 1.17) and control.show()['bar'] == 2.0 and control.show()['gauge'] is True)
+time.sleep(6)
+ok('for as long as it is wanted', control.busy())
+control.test(dict(do='gauge', on=False))
+ok('then the test ends', until(lambda: not control.busy(), 12) and free())
 control.test(dict(do='light', on=True))
 until(lambda: control.state == 'running')
 shake(True, False)
@@ -396,7 +402,7 @@ ok('what each camera took for the empty machine is kept too',
    and masked is not None and masked.shape == (432, 768) and int(masked.min()) == 255 and os.path.exists(os.path.join(folder, 'masked_B.png')))
 readings = list(replay.lines(folder, 'readings.jsonl'))
 ok('and the readings of the Pico: pressure, pump, puffs that came too late',
-   readings and readings[-1]['pico'] == [2.0, 1.0, 5.0, 0.0] and readings[-1]['lost'][1] == 0 and readings[-1]['good'] == 0, readings[-1:])
+   readings and readings[-1]['pico'] == [2.0, 1.0, 5.0, 0.0, 1.17] and readings[-1]['lost'][1] == 0 and readings[-1]['good'] == 0, readings[-1:])
 rows = control.history()
 ok('History knows which batches have data', control.collected.about('data1') == dict(mb=round(summary['bytes'] / 1e6, 1), beans=0, checked=None)
    and control.collected.about('nothing') is None and control.collected.about('../collected') is None
@@ -478,7 +484,7 @@ ok('the page can read the state', status == 200 and state['state'] in ('idle', '
 ok('with everything the page shows', set(state) >= {
     'version', 'setup', 'leaving', 'dark', 'prefs', 'state', 'job', 'virtual', 'ready', 'profiles', 'profile', 'using', 'wrong',
     'lesson', 'photos', 'roast', 'retime', 'lines', 'question', 'error', 'result', 'batch', 'batch_id', 'by', 'countdown',
-    'resting', 'how', 'tray', 'shake', 'set', 'limits', 'cams', 'eye'}, sorted(state))
+    'resting', 'how', 'tray', 'shake', 'gauge', 'set', 'limits', 'cams', 'eye'}, sorted(state))
 status, headers, body = ask('/')
 ok('the page itself', status == 200 and headers['Content-Type'].startswith('text/html') and b'<html' in body.lower())
 ok('its font and its picture', ask('/inter.woff2')[1]['Content-Type'] == 'font/woff2' and ask('/hero.jpg')[1]['Content-Type'] == 'image/jpeg')
