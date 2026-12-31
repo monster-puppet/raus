@@ -171,6 +171,7 @@ class Machine:
         self.finders = {}
         self.bright = False            # long exposure, only for looking: see show_bright
         self.last = {}                 # for each camera its newest picture and the beans in it: the control page shows them
+        self.taken = {}                # for each camera how its newest picture was taken: what the camera says, and the pictures per second
         self.ring = {cam: collections.deque(maxlen=24) for cam in 'AB'}     # the last pictures: photos of single beans are cut from them
         self.dropped = 0               # pictures that the program had no time for
         self.skipped = {'A': 0, 'B': 0}                    # pictures that a camera left out, or that were gone before the program came for them
@@ -238,15 +239,19 @@ class Machine:
         """One thread per camera: takes each picture as it comes and finds the beans in it."""
         finder = self.finders[cam]
         before = None                                      # the time of the picture before this one
+        apart = 1 / FRAME_RATE                             # seconds from one picture to the next
         while self._running:
             try:
                 request = self._take(cam, 'capture_request')
             except RuntimeError:
                 return                                     # frames() says it
-            t = request.get_metadata()['SensorTimestamp'] / 1e9 + STAMP_TO_PICTURE
+            told = request.get_metadata()
+            t = told['SensorTimestamp'] / 1e9 + STAMP_TO_PICTURE
             if before is not None:
+                apart += ((t - before) - apart) * 0.05     # smoothed over about 20 pictures
                 self.skipped[cam] += missing(t - before, 1 / FRAME_RATE)
             before = t
+            self.taken[cam] = (told, 1 / max(apart, 1e-4))
             picture = cv2.cvtColor(request.make_array('main'), cv2.COLOR_BGR2RGB)
             request.release()
             beans = [] if self.bright else finder(picture)
@@ -279,6 +284,11 @@ class Machine:
         """What did not come in time since the machine was switched on: pictures that the sorter never got,
         and puffs that reached the Pico too late."""
         return sum(self.skipped.values()) + self.dropped, int(self.pico.status[3])
+
+    def how(self):
+        """How each camera takes its pictures right now: for the line on the live pictures."""
+        return {cam: dict(iso=round(told.get('AnalogueGain', 0) * 100), exposure_us=round(told.get('ExposureTime', 0)),
+                          fps=round(fps), focus=round(told.get('LensPosition') or 0, 1)) for cam, (told, fps) in list(self.taken.items())}
 
     def look(self, cam):
         """The newest picture of one camera and the beans in it, or None before the first picture."""

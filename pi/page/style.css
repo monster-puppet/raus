@@ -922,6 +922,20 @@ select.in option {
   object-fit: cover;
 }
 
+.cams .how {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / .6);
+  color: #fff;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+
 .cams figcaption {
   padding-top: 10px;
   font-weight: 600;

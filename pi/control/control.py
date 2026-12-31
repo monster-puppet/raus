@@ -86,6 +86,7 @@ class Control:
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
         self.tray = [50.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
         self.light = False                     # the light, as the page Test wants it
+        self.shake = dict(on=[False, False], hz=50.0, power=0.5)     # the trays, as the page Test wants them
         self.tests = None                      # what the page Test still wants to try. None: that job takes nothing more
         self.testing = threading.Lock()
         self.leaving = None                    # 'off' or 'restart' while the Pi is being switched off
@@ -303,31 +304,41 @@ class Control:
         self.tray = [between(hz1, 20, 90), between(power1, 0, 1), between(hz2, 20, 90), between(power2, 0, 1)]
 
     def test(self, wish):
-        """One part on its own: the light, a puff of one valve, or the compressor for a moment.
+        """One part on its own: the light, the trays, a puff of one valve, or the compressor for a moment.
         The first wish starts the job. Returns None, or why not."""
         what = wish.get('do')
+        step = light = shake = None
         if what == 'valve' and wish.get('n') in (1, 2, 3, 4):
             step = ('valve', wish['n'])
-        elif what == 'light' and isinstance(wish.get('on'), bool):
-            step = ('light', wish['on'])
         elif what == 'pump':
             step = ('pump', None)
+        elif what == 'light' and isinstance(wish.get('on'), bool):
+            light = wish['on']
+        elif what == 'trays' and [type(on) for on in wish['on']] == [bool, bool]:
+            shake = dict(on=wish['on'], hz=min(100.0, max(1.0, float(wish['hz']))), power=min(1.0, max(0.0, float(wish['power']))))
         else:
             raise ValueError('unknown part')
         with self.testing:
-            if self.job != 'test' or not self.busy() or self.tests is None:
+            begin = self.job != 'test' or not self.busy() or self.tests is None
+            if begin:
+                if shake and not any(shake['on']):         # only the sliders were moved
+                    self.shake = shake
+                    return
                 if self.job == 'test' and self.thread:
                     self.thread.join(5)                    # the test before is just ending
-                self.tests = [] if what == 'light' else [step]
-                self.light = what == 'light' and step[1]
+                self.tests, self.light = [], False
+            before = self.shake
+            if step:
+                self.tests.append(step)
+            elif shake:
+                self.shake = shake
+            else:
+                self.light = light
+            if begin:
                 why_not = self.start('test')
                 if why_not:
-                    self.tests, self.light = None, False
+                    self.tests, self.light, self.shake = None, False, before
                     return WHY[why_not]
-            elif what == 'light':
-                self.light = step[1]
-            else:
-                self.tests.append(step)
 
     def prefer(self, wish):
         if 'standby' in wish:
@@ -523,6 +534,7 @@ class Control:
         cal = self.cal
         timed_for = cal.get('machine')                     # the air pressure at which the puffs were timed
         machine = self.machine
+        seeing = machine or self.eye.machine               # who has the cameras now
         lesson = self.lesson                               # the job changes these two while the page asks
         countdown_end = self.countdown_end
         state = dict(
@@ -535,8 +547,8 @@ class Control:
             lines=self.lines[-30:], question=self.question, error=self.error, result=self.result,
             batch=self.batch, batch_id=self.batch_id, by=self.by,
             countdown=max(1, math.ceil(countdown_end - time.time())) if countdown_end and self.busy() else None,
-            resting=time.time() < self.resting_until, tray=self.tray, light=self.light, set={'pressure': cal['pressure']}, limits=LIMITS,
-            cams=bool(getattr(machine or self.eye.machine, 'last', None)), eye=self.eye.error)
+            resting=time.time() < self.resting_until, tray=self.tray, light=self.light, shake=self.shake, set={'pressure': cal['pressure']}, limits=LIMITS,
+            cams=bool(getattr(seeing, 'last', None)), eye=self.eye.error, how=seeing.how() if hasattr(seeing, 'how') else {})
         sorter = self.sorter
         if sorter:
             stats = sorter.stats

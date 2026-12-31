@@ -112,6 +112,21 @@ export function startSettings() {
     button.setAttribute('role', 'radio');
     $('tlight').append(button);
   }
+  for (const n of [1, 2]) {
+    const button = make('button', {
+      textContent: 'Tray ' + n,
+      onclick: () => {
+        touch();
+        machine.shake.on = machine.shake.on.map((on, k) => k == n - 1 ? !on : on);
+        showShake(machine.shake);
+        shakeTrays();
+      },
+    });
+    button.setAttribute('role', 'switch');
+    $('ttrays').append(button);
+  }
+  slider('tshake', 'thz', 'Shakes per second', 1, 100, 1, value => value, shakeTrays);
+  slider('tshake', 'tpower', 'Strength', 0, 1, .05, value => Math.round(value * 100) + ' %', shakeTrays);
   for (const n of [1, 2, 3, 4]) {
     $('tvalves').append(make('button', { textContent: 'Valve ' + n, onclick: () => testPart({ do: 'valve', n }) }));
   }
@@ -148,6 +163,18 @@ function showCollect(on) {
 function testPart(wish) {
   showBright(false);
   post('/test', wish);
+}
+
+function shakeTrays() {
+  testPart({ do: 'trays', on: machine.shake.on, hz: +$('thz').value, power: +$('tpower').value });
+}
+
+function showShake(shake) {
+  shake.on.forEach((on, n) => attribute($('ttrays').children[n], 'aria-checked', String(on)));
+  $('thz').value = shake.hz;
+  $('tpower').value = shake.power;
+  $('thz').refresh();
+  $('tpower').refresh();
 }
 
 function showLight(on) {
@@ -188,7 +215,7 @@ export function drawMenu() {
   writeTile('air', m.set.pressure.toFixed(1) + ' bar');
   writeTile('trays', m.job == 'trays' && busy() ? 'Running now' : 'Test and fine-tune');
   const testing = m.job == 'test' && busy();
-  writeTile('test', m.light ? 'The light is on' : 'Light, valves, compressor');
+  writeTile('test', m.light ? 'The light is on' : m.shake.on.includes(true) ? 'A tray is shaking' : 'Light, trays, valves, air');
   for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && (!testing || button.id == 'tshow');
   const air = testing && m.bar != null ? 'Now ' + m.bar.toFixed(1) + ' bar.' : '';
   if ($('tbar').textContent != air) $('tbar').textContent = air;
@@ -203,6 +230,7 @@ export function drawMenu() {
     showStandby(m.prefs.standby);
     showCollect(m.prefs.collect);
     showLight(m.light);
+    showShake(m.shake);
   }
 }
 

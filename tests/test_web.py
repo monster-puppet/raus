@@ -88,7 +88,7 @@ class Serial:
 
 class Request:
     def get_metadata(self):
-        return dict(SensorTimestamp=int((time.perf_counter() + ahead[0]) * 1e9))
+        return dict(SensorTimestamp=int((time.perf_counter() + ahead[0]) * 1e9), AnalogueGain=7.98, ExposureTime=199, LensPosition=10.0)
 
     def make_array(self, name):
         return np.full((432, 768, 3), 12, np.uint8)
@@ -212,6 +212,13 @@ ok('the light goes on, without cameras', control.test(dict(do='light', on=True))
 ok('and the page hears it', control.show()['light'] is True and control.show()['job'] == 'test')
 ok('a valve puffs once', control.test(dict(do='valve', n=3)) is None and until(lambda: any(line[:4] == 'F 2 ' for line in sent)))
 ok('for 50 ms', [line.split()[3] for line in sent if line[0] == 'F'] == ['50000'], sent)
+shake = lambda one, two, hz=50, power=.5: control.test(dict(do='trays', on=[one, two], hz=hz, power=power))
+shake(True, False, 3)
+ok('tray 1 shakes alone, also slowly', until(lambda: 'V 3.0 0.500 3.0 0.000' in sent))
+shake(True, True, 500, 7)
+ok('both, within the limits', until(lambda: 'V 100.0 1.000 100.0 1.000' in sent))
+shake(False, False)
+ok('and they stop', until(lambda: 'V 50.0 0.000 50.0 0.000' in sent))
 control.test(dict(do='pump'))
 ok('the compressor starts and stops by itself', until(lambda: 'P 1.0' in sent) and until(lambda: 'P 0' in sent, 6))
 ok('nothing else starts meanwhile', control.start('trays') == 'busy')
@@ -220,8 +227,11 @@ ok('the light goes off, and the test ends by itself', until(lambda: 'L 0' in sen
 ok('closed', free())
 control.test(dict(do='light', on=True))
 until(lambda: control.state == 'running')
+shake(True, False)
 control.stop()
-ok('Stop ends it too, and the light is off', free() and control.show()['light'] is False)
+ok('Stop ends it too, and light and trays are off', free() and control.show()['light'] is False and control.show()['shake']['on'] == [False, False])
+shake(False, False, 7)
+ok('moving a slider starts nothing', not control.busy() and control.show()['shake']['hz'] == 7)
 control.start('trays')
 ok('no test while something else runs', control.test(dict(do='light', on=True)) == 'The machine is busy.' and not control.light)
 control.stop()
@@ -468,7 +478,7 @@ ok('the page can read the state', status == 200 and state['state'] in ('idle', '
 ok('with everything the page shows', set(state) >= {
     'version', 'setup', 'leaving', 'dark', 'prefs', 'state', 'job', 'virtual', 'ready', 'profiles', 'profile', 'using', 'wrong',
     'lesson', 'photos', 'roast', 'retime', 'lines', 'question', 'error', 'result', 'batch', 'batch_id', 'by', 'countdown',
-    'resting', 'tray', 'set', 'limits', 'cams', 'eye'}, sorted(state))
+    'resting', 'how', 'tray', 'shake', 'set', 'limits', 'cams', 'eye'}, sorted(state))
 status, headers, body = ask('/')
 ok('the page itself', status == 200 and headers['Content-Type'].startswith('text/html') and b'<html' in body.lower())
 ok('its font and its picture', ask('/inter.woff2')[1]['Content-Type'] == 'font/woff2' and ask('/hero.jpg')[1]['Content-Type'] == 'image/jpeg')
@@ -479,7 +489,7 @@ ok('wishes are JSON', ask('/stop', {}, **{'Content-Type': 'text/plain'})[0] == 4
 ok('and short', ask('/stop', dict(x='y' * 5000))[0] in (413, 0))
 ok('unknown addresses', ask('/nothing')[0] == 404 and ask('/nothing', {})[0] == 404 and ask('/start', dict(job='dance'))[0] == 404
    and ask('/pretend', dict(roast='dark'))[0] == 404)
-ok('a test of a part that does not exist', ask('/test', dict(do='valve', n=5))[0] == 400 and ask('/test', dict(do='laser'))[0] == 400)
+ok('a test of a part that does not exist', ask('/test', dict(do='valve', n=5))[0] == 400 and ask('/test', dict(do='trays', on=[1, 0], hz=5, power=1))[0] == 400 and ask('/test', dict(do='laser'))[0] == 400)
 ok('a wish that makes no sense', ask('/trays', dict(v=[1, 2]))[0] == 400 and ask('/results?after=x')[0] == 400)
 status, _, body = ask('/start', dict(job='sort', profile='nothing'))
 ok('why a job does not start', json.loads(body) == dict(error='This bean profile does not exist.', code='unknown_profile', batch=None), body)
@@ -530,6 +540,8 @@ bright = lambda: all(exposures[n]['AeEnable'] is True and exposures[n]['LensPosi
 ok('the normal pictures have the short exposure', normal())
 ok('the page Test parts gets bright ones, with the same focus', until(lambda: ask('/cam/A?bright=1&5')[0] and bright(), 8), exposures)
 ok('and they are pictures', until(lambda: ask('/cam/B?bright=1&6')[2][:2] == b'\xff\xd8'))
+how = control.show()['how']
+ok('the page hears how they are taken', set(how) == {'A', 'B'} and how['A']['iso'] == 798 and how['A']['exposure_us'] == 199 and how['A']['focus'] == 10 and how['A']['fps'] > 0, how)
 ok('whoever wants the normal ones gets them', until(lambda: ask('/cam/A?7')[0] and normal()))
 ok('also while somebody else asks for bright ones', ask('/cam/A?bright=1')[0] == 200 and not until(lambda: ask('/cam/A')[0] and bright(), 1) and normal())
 until(lambda: ask('/cam/A?bright=1')[0] and bright(), 8)

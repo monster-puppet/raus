@@ -87,6 +87,10 @@ class Pretend(Twin):
     def show_bright(self, bright):
         self.bright = bright
 
+    def how(self):
+        taken = dict(iso=300, exposure_us=8000) if self.bright else dict(iso=800, exposure_us=round(self.cal['exposure_us']))
+        return {cam: dict(taken, fps=120, focus=float(self.cal['focus'])) for cam in self.last}
+
     def snap(self, track):
         """Photos of one bean, like the real machine gives them. They are only drawn when somebody needs them."""
         photos = []

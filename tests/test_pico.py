@@ -131,6 +131,29 @@ time.sleep(0.05)
 on_time = [event[3] for event in log if str(event[1]).startswith('pwm')]
 ok(f'magnets never more than {max(on_time) * 100:.0f} % on', max(on_time) <= 0.2501)
 
+magnet = lambda: [event for event in log if event[1] == 'pwm6']
+log.clear()
+say('V 5 1.0 5 0')
+time.sleep(0.9)
+beats = magnet()
+begins = [event[0] for event in beats if event[3] == 1]
+lengths = [b[0] - a[0] for a, b in zip(beats, beats[1:]) if a[3] == 1]
+ok(f'5 shakes per second: {len(begins)} pulses in 0.9 s, the longest {max(lengths) / 1000:.1f} ms', 4 <= len(begins) <= 6
+   and all(abs(b - a - 200000) < 8000 for a, b in zip(begins, begins[1:])) and max(lengths) < 12000 and all(event[3] in (0, 1) for event in beats))
+say('V 60 1.0 5 0')
+time.sleep(0.4)
+ok('back to fast: steady again', magnet()[-1][2:] == (60, 0.25) or abs(magnet()[-1][3] - .25) < .001 and magnet()[-1][2] == 60)
+say('V 1 1.0 1 1.0')
+time.sleep(0.05)
+say('X')
+time.sleep(0.1)
+log.clear()
+time.sleep(0.8)
+ok('off while it shakes slowly: stays off', not any(str(event[1]).startswith('pwm') and event[3] for event in log))
+say('V 100 1.0 25 1.0')
+time.sleep(0.05)
+ok('no pulse longer than 6 ms', all(event[3] / event[2] <= 0.00601 for event in log if str(event[1]).startswith('pwm') and event[3]))
+
 pump = lambda: [event for event in log if event[1] == 10]
 say('P 1.5')
 time.sleep(0.2)

@@ -1,5 +1,11 @@
 # Changes
 
+## 2.7.6
+- Test parts: the trays, one by one or together, with 1 to 100 shakes per second and any strength
+- Every camera preview shows how its pictures are taken: ISO, exposure time, pictures per second and focus
+- The tab Cameras is now called Live
+- The magnets of the trays never get a pulse longer than 6 ms, however slowly they shake
+
 ## 2.7.5
 - A page that fits on the screen no longer moves when you pull it
 

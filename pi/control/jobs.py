@@ -14,7 +14,7 @@ from where import version
 
 LESSON_BEANS = (100, 600)              # so many beans a lesson needs at least, and at most
 LESSON_RATE = 20.0                     # beans per second while photos are taken: slowly, one by one
-LIGHT_AT_MOST = 15 * 60                # seconds after which the test of single parts ends, also with the light on
+LIGHT_AT_MOST = 15 * 60                # seconds after which the test of single parts ends, also with the light or a tray on
 TEST_PUFF = 0.05                       # seconds a valve opens when it is tested
 TEST_PUMP = 3.0                        # seconds the compressor runs when it is tested
 TEST_BAR = 1.0                         # and it stops earlier at this pressure
@@ -172,11 +172,12 @@ def trays(control):
 
 def test(control):
     """Single parts on their own, as the page Test asks for them. Needs no cameras.
-    It ends by itself: soon after the last part when the light is off, otherwise after LIGHT_AT_MOST."""
+    It ends by itself: soon after the last part when the light and the trays are off, otherwise after LIGHT_AT_MOST."""
     try:
         machine = control.open_machine(control.cal, cameras=False)
         light = False
         pump_until = 0
+        shake = None
         quiet_since = began = time.time()
         while not control.stop_wanted:
             now = time.time()
@@ -185,6 +186,11 @@ def test(control):
             if control.light != light:
                 light = control.light
                 machine.pico.tell(f'L {int(light)}')
+                quiet_since = now
+            if control.shake != shake:
+                shake = control.shake
+                hz, power = shake['hz'], shake['power']
+                machine.trays(hz, power * shake['on'][0], hz, power * shake['on'][1])
                 quiet_since = now
             if control.tests:
                 part, number = control.tests.pop(0)
@@ -202,13 +208,14 @@ def test(control):
                 raise RuntimeError(machine.pico.error)
             if not pump_until and now - quiet_since > 5:
                 with control.testing:                      # a wish that comes right now is not lost
-                    if not control.light and not light and not control.tests:
+                    if not control.light and not light and not any(control.shake['on']) and not any(shake['on']) and not control.tests:
                         control.tests = None
                         return
             time.sleep(0.05)
     finally:
         control.tests = None
         control.light = False
+        control.shake = dict(control.shake, on=[False, False])
 
 
 def check(control):
