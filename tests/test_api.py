@@ -353,6 +353,9 @@ async def main():
             status, headers, content = await fetch(f'{HOME}/{name}')
             ok(f'{name} without a login, kept for a week',
                status == 200 and content == page_file(name) and headers.get('Cache-Control') == 'max-age=604800', (status, headers.get('Cache-Control')))
+        for name in ('app/raus.png', 'app/ladn.png', 'app/raus.json', 'app/ladn.json'):
+            status, headers, content = await fetch(f'{HOME}/{name}')
+            ok(f'{name} for the home screen of a phone, without a login', status == 200 and content == page_file(name), status)
         status, headers, content = await fetch(HOME + '/films/paper.mp4')
         ok('a whole film, kept for a day',
            status == 200 and content == page_file('films/paper.mp4') and headers.get('Cache-Control') == 'max-age=86400', (status, headers.get('Cache-Control')))

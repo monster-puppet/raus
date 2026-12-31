@@ -1,0 +1,14 @@
+{
+  "name": "RAUS",
+  "short_name": "RAUS",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6ebd2",
+  "theme_color": "#f6ebd2",
+  "icons": [
+    {"src": "/app/ladn.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/app/ladn.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

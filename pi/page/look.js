@@ -15,6 +15,8 @@ function applyLook(choice) {
   var hour = new Date().getHours();
   var dark = chosenLook == 'auto' ? hour < DAY[0] || hour >= DAY[1] : systemDark.matches;
   document.documentElement.dataset.look = chosenLook && chosenLook != 'auto' ? chosenLook : dark ? 'dark' : 'bright';
+  // the bar with the clock of a phone gets the colour of the page
+  document.querySelector('meta[name=theme-color]').content = document.documentElement.dataset.look == 'dark' ? '#4a3d32' : '#f6ebd2';
 }
 
 // The logo belongs to the machine. Each screen remembers it only to start with the right one.
@@ -25,7 +27,10 @@ function applyLogo(name) {
   } catch (e) {
     // this browser keeps nothing: the logo comes with the first answer of the machine
   }
-  document.documentElement.dataset.logo = name || 'raus';
+  name = name || 'raus';
+  document.documentElement.dataset.logo = name;
+  document.querySelector('link[rel=apple-touch-icon]').href = '/app/' + name + '.png';      // for the home screen of a phone
+  document.querySelector('link[rel=manifest]').href = '/app/' + name + '.json';
 }
 
 if (location.hostname == 'localhost') document.documentElement.dataset.own = '';                 // the display of the machine
