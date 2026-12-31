@@ -23,7 +23,7 @@ MOST_SOCKETS = 5                                           # open connections fo
 DAY = 86400
 
 # What an approved phone may fetch from the sorting program, and which of its buttons it may press.
-PAGES = ('/state', '/history', '/teach', '/removed', '/net', '/net/wifi.png', '/net/page.png', '/collected')
+PAGES = ('/state', '/history', '/teach', '/removed', '/net', '/net/wifi.png', '/net/page.png', '/collected', '/air')
 BUTTONS = ('/start', '/stop', '/answer', '/settings', '/trays', '/profile', '/taught', '/choose', '/pretend', '/setup', '/power',
            '/net', '/prefs', '/screen', '/collected', '/checked', '/test', '/used')
 

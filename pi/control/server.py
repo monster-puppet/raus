@@ -119,6 +119,9 @@ class Page(BaseHTTPRequestHandler):
             return self.out(read_file(PAGE_FOLDER, path[1:]), 'image/png' if path.endswith('.png') else 'application/json')
         if path == '/ladn.png':
             return self.out(read_file(PAGE_FOLDER, 'ladn.png'), 'image/png')
+        if path == '/air':                                 # it then comes with /state for a few seconds
+            control.eye.want_air()
+            return self.out({})
         if path in ('/cam/A', '/cam/B'):
             control.eye.want(bright='bright=1' in self.path.partition('?')[2].split('&'))
             picture = control.picture(path[-1])

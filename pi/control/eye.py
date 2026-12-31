@@ -1,4 +1,4 @@
-"""The cameras for whoever looks at the Cameras page.
+"""The cameras for whoever looks at the Cameras page, and the air pressure for whoever looks at the page Debug.
 
 They go on with the first picture that is asked for, and off when nobody looks any more.
 This is no job: sorting, updates and standby never wait for it.
@@ -19,6 +19,7 @@ class Eye:
         self.error = None
         self._thread = None
         self.asked = 0.0               # when a picture was last asked for
+        self._asked_air = 0.0          # when the air pressure was last asked for. The Pico alone is enough for that
         self._asked_normal = 0.0       # when a normal one was last asked for
         self._failed = 0.0
         self._quit = False
@@ -29,6 +30,17 @@ class Eye:
         self.asked = time.time()
         if not bright:
             self._asked_normal = self.asked
+        self._open()
+
+    def want_air(self):
+        """Somebody wants to know the air pressure. It is then in what the machine shows."""
+        self._asked_air = time.time()
+        self._open()
+
+    def _wants_pictures(self):
+        return time.time() - self.asked < self.LOOKS_AWAY_AFTER
+
+    def _open(self):
         control = self.control
         with control.lock:                                 # never while a job runs or begins
             running = self._thread and self._thread.is_alive()
@@ -41,8 +53,15 @@ class Eye:
     def _run(self):
         self.error = None                                  # what went wrong last time may be right by now
         try:
+            if not self._wants_pictures():
+                self.machine = self.control.make_pico()
+                while not self._quit and time.time() - self._asked_air < self.LOOKS_AWAY_AFTER and not self._wants_pictures():
+                    if self.machine.pico.error:
+                        raise RuntimeError(self.machine.pico.error)
+                    time.sleep(0.1)
+                return                                     # who wants pictures asks again in a moment
             machine = self.machine = self.control.make_machine(copy.deepcopy(self.control.cal))
-            while not self._quit and time.time() - self.asked < self.LOOKS_AWAY_AFTER:
+            while not self._quit and self._wants_pictures():
                 bright = time.time() - self._asked_normal > self.BRIGHT_AFTER
                 if bright != machine.bright:
                     machine.show_bright(bright)

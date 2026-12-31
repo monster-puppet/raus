@@ -172,7 +172,7 @@ def trays(control):
 
 def test(control):
     """Single parts on their own, as the page Test asks for them. Needs no cameras.
-    It ends by itself: soon after the last part when the light, the trays and the pressure reading are off, otherwise after LIGHT_AT_MOST."""
+    It ends by itself: soon after the last part when the light and the trays are off, otherwise after LIGHT_AT_MOST."""
     try:
         machine = control.open_machine(control.cal, cameras=False)
         light = False
@@ -208,13 +208,13 @@ def test(control):
                 raise RuntimeError(machine.pico.error)
             if not pump_until and now - quiet_since > 5:
                 with control.testing:                      # a wish that comes right now is not lost
-                    if not control.light and not light and not control.gauge and not any(control.shake['on']) and not any(shake['on']) and not control.tests:
+                    if not control.light and not light and not any(control.shake['on']) and not any(shake['on']) and not control.tests:
                         control.tests = None
                         return
             time.sleep(0.05)
     finally:
         control.tests = None
-        control.light = control.gauge = False
+        control.light = False
         control.shake = dict(control.shake, on=[False, False])
 
 

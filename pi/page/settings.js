@@ -1,11 +1,11 @@
 // The tab Settings: the tiles of the menu, and behind them the pages for calibration,
 // the machine (air pressure and trays) and general things (logo, colours, standby). Wi-Fi and firmware have their own files.
 import { showBright } from './cameras.js';
-import { $, attribute, icon, make, megabytes, number, setOnce, sure } from './dom.js';
+import { $, attribute, icon, make, megabytes, number, setOnce, sure, write } from './dom.js';
 import { busy, handsOff, link, machine, post, touch } from './machine.js';
 import { slider } from './slider.js';
 import { showSwitch, startSwitch } from './switch.js';
-import { SETTINGS, show } from './tabs.js';
+import { SETTINGS, show, sub, tab } from './tabs.js';
 import { needsOwner } from './update.js';
 import { network } from './wifi.js';
 
@@ -106,7 +106,6 @@ export function startSettings() {
   });
 
   startSwitch('tlight', on => testPart({ do: 'light', on }));
-  startSwitch('tgauge', on => testPart({ do: 'gauge', on }));
   for (const n of [1, 2]) {
     startSwitch('ttray' + n, on => {
       machine.shake.on = machine.shake.on.map((before, k) => k == n - 1 ? on : before);
@@ -166,12 +165,20 @@ function showShake(shake) {
   $('tpower').refresh();
 }
 
-// The pressure in both units. The voltage of the sensor only tells when something is wrong with its wires.
-function airNow() {
-  const { bar, volts } = machine;
-  if (volts != null && volts < .3) return 'No signal from the sensor, check its wires.';
-  if (volts > 4.7) return 'The signal is too high, check the wires and the resistors.';
-  return bar.toFixed(1) + '\u00a0bar, ' + (bar * PSI).toFixed(1) + '\u00a0psi';
+// The pressure is measured as long as the page Debug asks for it.
+export function lookAtAir() {
+  if (tab == 'mach' && sub == 'test' && !document.hidden && $('dark').hidden && !busy()) fetch('/air').catch(() => {});
+}
+
+// The pressure in both units, and what is wrong when there is none. The voltage of the sensor tells about its wires.
+function showAir(bar, volts, trouble) {
+  if (volts != null && volts < .3) trouble = 'No signal from the sensor, check its wires.';
+  if (volts > 4.7) trouble = 'The signal is too high, check the wires and the resistors.';
+  write($('tbar'), trouble ? '?' : bar.toFixed(1));
+  write($('tpsi'), trouble || (bar * PSI).toFixed(1) + ' psi');
+  $('dial').classList.toggle('bad', !!trouble);
+  $('dial').classList.toggle('over', bar > 2.1);
+  $('dial').style.setProperty('--full', trouble ? 0 : Math.min(100, Math.max(0, bar / 2.5 * 100)));
 }
 
 // How much data is kept, and how much room is left. Asked when Settings opens and after every change.
@@ -209,9 +216,9 @@ export function drawMenu() {
   const testing = m.job == 'test' && busy();
   writeTile('test', m.light ? 'The light is on' : m.shake.on.includes(true) ? 'A tray is shaking' : 'Light, trays, valves, air');
   for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && (!testing || button.id == 'tshow');
-  const air = testing && m.bar != null ? airNow() : '';
-  if ($('tbar').textContent != air) $('tbar').textContent = air;
-  $('tbar').hidden = !air;
+  // between two parts the Pico is away for a moment: then the last pressure stays
+  if (m.bar != null) showAir(m.bar, m.volts);
+  else if (m.eye) showAir(null, null, m.eye);
   const now = network && network.now;
   writeTile('wifi', !now ? '' : now.ssid ? now.ssid : now.wired ? 'Connected by cable' : 'Not connected');
   const update = link && link.update;
@@ -224,7 +231,6 @@ export function drawMenu() {
     showLogo(m.prefs.logo);
     showSwitch('coll', m.prefs.collect);
     showSwitch('tlight', m.light);
-    showSwitch('tgauge', m.gauge);
     showShake(m.shake);
   }
 }

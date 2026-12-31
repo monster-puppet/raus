@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.14
+- Debug always shows the air pressure, on a gauge with bar and psi
+
 ## 2.7.13
 - Debug: shorter, with one line for every part
 

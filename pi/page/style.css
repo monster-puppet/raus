@@ -1218,11 +1218,103 @@ input[type=range]::-moz-range-thumb {
   min-height: 52px;
 }
 
-#tbar {
-  flex: 1;
+.dial {
+  position: relative;
+  --size: 150px;
+  width: var(--size);
+  margin: 0 auto 14px;
+  text-align: center;
+}
+
+.dial svg {
+  display: block;
+  width: 100%;
+}
+
+.dial path {
+  fill: none;
+  stroke-width: 14;
+  stroke: var(--thin);
+}
+
+.dial .much {
+  stroke: #c0392b;
+  opacity: .55;
+}
+
+.dial .now {
+  stroke: var(--or);
+  stroke-dasharray: var(--full,0) 200;
+  transition: stroke-dasharray .9s cubic-bezier(.3,1.2,.5,1);
+}
+
+.dial.over .now {
+  stroke: #c0392b;
+}
+
+.dial .tick {
+  stroke-width: 2;
+  stroke: var(--dim);
+}
+
+.dial text {
+  font-size: 12px;
+  fill: var(--dim);
+  text-anchor: middle;
+}
+
+.dial p {
   margin: 0;
+}
+
+.dial p:first-of-type {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--size) * .42);
+}
+
+.dial b {
+  display: block;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.dial span {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+#tpsi {
+  margin-top: -16px;
+  font-size: 16px;
   font-weight: 500;
-  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dial.bad #tpsi {
+  margin-top: 0;
+  font-size: 15px;
+}
+
+/* Beside the parts it stays in sight while the page is scrolled */
+@media (min-width: 760px) {
+  .parts {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 170px;
+    gap: 48px;
+    align-items: start;
+  }
+
+  .parts .dial {
+    order: 2;
+    position: sticky;
+    top: 16px;
+    --size: 170px;
+  }
 }
 
 .sw.big {
@@ -2452,7 +2544,7 @@ li.ok i {
   max-width: none;
 }
 
-#m_test > :not(#tcams) {
+#m_test .parts > :last-child > :not(#tcams) {
   max-width: 680px;
 }
 

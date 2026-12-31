@@ -228,12 +228,14 @@ ok('nothing else starts meanwhile', control.start('trays') == 'busy')
 control.test(dict(do='light', on=False))
 ok('the light goes off, and the test ends by itself', until(lambda: 'L 0' in sent) and until(lambda: not control.busy(), 12) and control.state == 'idle')
 ok('closed', free())
-control.test(dict(do='gauge', on=True))
-ok('the pressure sensor is read', until(lambda: control.show().get('volts') == 1.17) and control.show()['bar'] == 2.0 and control.show()['gauge'] is True)
-time.sleep(6)
-ok('for as long as it is wanted', control.busy())
-control.test(dict(do='gauge', on=False))
-ok('then the test ends', until(lambda: not control.busy(), 12) and free())
+control.eye.want_air()
+ok('the pressure is read without a job and without cameras', until(lambda: control.show().get('volts') == 1.17) and control.show()['bar'] == 2.0
+   and not control.busy() and open_now == ['pico'])
+ok('a job gets the Pico at once', control.test(dict(do='valve', n=1)) is None and until(lambda: control.state == 'running') and free())
+control.eye.want_air()
+until(lambda: open_now == ['pico'])
+ok('whoever wants pictures gets them', until(lambda: control.eye.want() or len(open_now) == 3, 12))
+ok('and all goes off when nobody looks', until(lambda: not open_now, 12))
 volts[0] = 0.04
 control.test(dict(do='light', on=True))
 time.sleep(1.5)
@@ -494,7 +496,7 @@ ok('the page can read the state', status == 200 and state['state'] in ('idle', '
 ok('with everything the page shows', set(state) >= {
     'version', 'setup', 'leaving', 'dark', 'prefs', 'state', 'job', 'virtual', 'ready', 'profiles', 'profile', 'using', 'wrong',
     'lesson', 'photos', 'roast', 'retime', 'lines', 'question', 'error', 'result', 'batch', 'batch_id', 'by', 'countdown',
-    'resting', 'how', 'tray', 'shake', 'gauge', 'set', 'limits', 'cams', 'eye'}, sorted(state))
+    'resting', 'how', 'tray', 'shake', 'set', 'limits', 'cams', 'eye'}, sorted(state))
 status, headers, body = ask('/')
 ok('the page itself', status == 200 and headers['Content-Type'].startswith('text/html') and b'<html' in body.lower())
 ok('its font and its picture', ask('/inter.woff2')[1]['Content-Type'] == 'font/woff2' and ask('/hero.jpg')[1]['Content-Type'] == 'image/jpeg')
