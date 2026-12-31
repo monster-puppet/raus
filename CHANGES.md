@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.20
+- The screen slowly gets darker during the last minute before standby
+
 ## 2.7.18
 - No tab Live any more: the cameras are under Settings > Debug
 - Larger buttons in the bar at the top

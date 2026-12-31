@@ -1773,6 +1773,27 @@ body.setup #pw {
   margin-bottom: 6px;
 }
 
+/* The last minute before standby: slowly darker, in steps too small to see. A touch brings the light back at once. */
+#fade {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  max-width: none;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .4s !important;
+}
+
+#fade.on {
+  opacity: .95;
+  transition: opacity 60s steps(300) !important;
+}
+
+#fade.shield {
+  pointer-events: auto;
+}
+
 #dark {
   position: fixed;
   inset: 0;

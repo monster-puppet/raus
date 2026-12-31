@@ -4,6 +4,8 @@ import { $, still, write } from './dom.js';
 import { busy, link, machine, ownScreen, post } from './machine.js';
 import { show, tab } from './tabs.js';
 
+const FADE = 60000;               // milliseconds before standby in which the screen slowly gets darker
+const SHIELD = 40000;             // from here on it is so dark that a touch only brings the light back
 const HOME_AFTER = 120000;        // milliseconds without a touch after which the screen goes back to the tab Sort
 
 let used = Date.now();            // when the screen or a key was last touched
@@ -33,6 +35,7 @@ export function startPower() {
   for (const type of ['pointerdown', 'keydown']) {
     addEventListener(type, () => {
       used = Date.now();
+      $('fade').classList.remove('on');
       if (used - told > 60000) {   // so that it does not install a new version just now
         told = used;
         post('/used');
@@ -78,6 +81,15 @@ function wake() {
   post('/screen', { on: true });
 }
 
+// The screen gets darker during the last minute before standby.
+function fade() {
+  const minutes = machine.prefs.standby;
+  const left = minutes ? used + minutes * 6e4 - Date.now() : Infinity;
+  $('fade').classList.toggle('on', left < FADE);
+  // It stays for a second after a touch, so that the end of that touch does not press what lies under it.
+  if (left < SHIELD || Date.now() - used > 1000) $('fade').classList.toggle('shield', left < SHIELD);
+}
+
 // Called with every answer of the machine: is it time to go back to the first tab, to sleep, or to wake up?
 export function rest() {
   if (!ownScreen) return;
@@ -92,12 +104,14 @@ export function rest() {
     used = Date.now();
     $('dark').hidden = true;
     if (m.dark) wake();
+    $('fade').classList.remove('on', 'shield');
     return;
   }
   if (tab != 'sort' && Date.now() - used > HOME_AFTER) {
     sheet(false);
     show('sort');
   }
+  fade();
   if (m.dark) $('dark').hidden = false;
   else if (m.prefs.standby && Date.now() - used > m.prefs.standby * 6e4) sleep();
 }
