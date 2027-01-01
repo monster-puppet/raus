@@ -302,6 +302,65 @@ main.load {
   visibility: hidden;
 }
 
+/* ---- The photo behind the tab Sort, in the colours of the look. The shade at the top and at the bottom keeps all words easy to read */
+
+#wall {
+  --photo: url(/wall_bright.jpg);
+  --low: color-mix(in srgb,var(--bg) 80%,transparent), transparent 48%;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  max-width: none;
+  opacity: 0;
+  transition: opacity .5s;
+  background: linear-gradient(to top,var(--low)), linear-gradient(to bottom,color-mix(in srgb,var(--bg) 84%,transparent) 9%,transparent 25%), var(--photo) 36% 50%/cover;
+}
+
+[data-look=dark] #wall {
+  --photo: url(/wall_dark.jpg);
+}
+
+@media (max-width: 759px) {
+  #wall {
+    --low: color-mix(in srgb,var(--bg) 94%,transparent) 30%, color-mix(in srgb,var(--bg) 76%,transparent) 62%, transparent 82%;
+  }
+}
+
+.front #wall {
+  opacity: 1;
+}
+
+/* While a batch runs it steps back, for the beans that fly in front of it */
+.front.sorting #wall {
+  opacity: .1;
+}
+
+main {
+  transition: background-color .3s;
+}
+
+.front main {
+  background-color: transparent;
+}
+
+.front .f span {
+  color: var(--ink);
+}
+
+#sort .in {
+  border-color: color-mix(in srgb,var(--ink) 22%,transparent);
+  border-radius: 14px;
+  background-color: color-mix(in srgb,var(--bg) 90%,transparent);
+}
+
+#sort .go .b {
+  border-radius: 14px;
+}
+
+#sort .go .b.l:not(:hover) {
+  background: color-mix(in srgb,var(--bg) 84%,transparent);
+}
+
 /* ---- Headings, words, the note at the top, and rows of buttons */
 
 h1 {
@@ -376,54 +435,41 @@ section {
 .stage {
   position: relative;
   height: min(330px,52vh);
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--night);
-  color: var(--cream);
 }
 
+/* The flying beans come in from the edge of the screen and fade away before the buttons */
 .stage canvas {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  top: 0;
+  left: calc(-1*var(--rim));
+  width: calc(100% + 2*var(--rim));
   height: 100%;
   opacity: 0;
   transition: opacity .5s;
+  -webkit-mask: linear-gradient(to right,transparent,#000 10%,#000 91%,transparent 99%);
+  mask: linear-gradient(to right,transparent,#000 10%,#000 91%,transparent 99%);
 }
 
 .stage canvas.on {
   opacity: 1;
 }
 
-.stage:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top,rgba(10,9,8,.95),rgba(10,9,8,.6) 45%,rgba(10,9,8,.12) 80%,rgba(10,9,8,.3)), url(/hero.jpg) 50% 45%/cover;
-  transition: opacity .5s;
-}
-
-.stage.live:before {
-  opacity: 0;
-}
-
 .stage .tx {
   position: absolute;
-  left: 26px;
-  right: 26px;
-  bottom: 24px;
+  left: 0;
+  right: 0;
+  bottom: 6px;
   pointer-events: none;
 }
 
 .stage .tx p {
-  color: #cfc9c0;
   max-width: 30em;
   margin-top: 10px;
 }
 
 .stage .tx.up {
   bottom: auto;
-  top: 19px;
+  top: 4px;
   right: 92px;
 }
 
@@ -2113,12 +2159,6 @@ body.setup #pw {
     grid-column: 2;
   }
 
-  .stage .tx {
-    left: 20px;
-    right: 20px;
-    bottom: 20px;
-  }
-
   .gate {
     padding: 22px 20px;
   }
@@ -2444,22 +2484,6 @@ input[type=range]::-moz-range-thumb {
 .s.held b {
   color: var(--ink);
   transform: scale(1.2);
-}
-
-.stage:before {
-  inset: -3%;
-  transition: opacity .7s;
-  animation: drift 26s ease-in-out infinite alternate;
-}
-
-@keyframes drift {
-  to {
-    transform: scale(1.07) translate(-1.2%,-1%);
-  }
-}
-
-.stage.live:before {
-  animation-play-state: paused;
 }
 
 .stage .tx {

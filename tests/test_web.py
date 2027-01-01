@@ -500,7 +500,7 @@ ok('with everything the page shows', set(state) >= {
     'resting', 'how', 'tray', 'shake', 'pumping', 'set', 'limits', 'cams', 'eye'}, sorted(state))
 status, headers, body = ask('/')
 ok('the page itself', status == 200 and headers['Content-Type'].startswith('text/html') and b'<html' in body.lower())
-ok('its font and its picture', ask('/inter.woff2')[1]['Content-Type'] == 'font/woff2' and ask('/hero.jpg')[1]['Content-Type'] == 'image/jpeg')
+ok('its font and its picture', ask('/inter.woff2')[1]['Content-Type'] == 'font/woff2' and ask('/wall_dark.jpg')[1]['Content-Type'] == 'image/jpeg')
 ok('only from this machine itself', ask('/state', Host='evil.example')[0] == 403 and ask('/stop', {}, Host='evil.example')[0] == 403)
 ok('no other website may send wishes', ask('/stop', {}, Origin='http://evil.example')[0] == 403
    and ask('/stop', {}, Origin='http://127.0.0.1:18652')[0] == 200)
@@ -539,7 +539,7 @@ for wanted, first, last in (('bytes=0-99', 0, 99), ('bytes=100-', 100, size - 1)
        (status, headers.get('Content-Range')))
 ok('a piece that does not exist', ask('/films/boxes.mp4', Range=f'bytes={size + 5}-')[0] == 416)
 ok('a piece that makes no sense: the whole film', ask('/films/boxes.mp4', Range='bytes=a-b')[0] == 200)
-ok('no other files', ask('/films/..%2Fhero.jpg')[0] == 404 and ask('/films/nothing.mp4')[0] == 404 and ask('/page/..%2F..%2Fweb.py')[0] == 404
+ok('no other files', ask('/films/..%2Fwall_dark.jpg')[0] == 404 and ask('/films/nothing.mp4')[0] == 404 and ask('/page/..%2F..%2Fweb.py')[0] == 404
    and ask('/page/index.html')[0] == 404)
 
 # the files of the page

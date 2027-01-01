@@ -79,6 +79,7 @@ export function mark() {
 export function arrange() {
   const leaving = element => element.classList.contains('out_') || element.classList.contains('beside_');
   $('setup').hidden = tab != 'setup';
+  document.body.classList.toggle('front', tab == 'sort');     // only there the photo fills the screen
   for (const name in TABS) {
     $(name).hidden = name != tab && !leaving($(name));
     $('t_' + name).setAttribute('aria-selected', name == tab);

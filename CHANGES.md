@@ -1,5 +1,9 @@
 # Changes
 
+## 2.7.25
+- The photo fills the whole start screen, in the colours of the look
+- While sorting, the beans fly over the photo instead of in a black box
+
 ## 2.7.24
 - The upper tray shakes 36 times per second, and the calibration looks for its best speed around that
 

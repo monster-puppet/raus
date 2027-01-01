@@ -57,7 +57,8 @@ class Door:
         route = app.router
         route.add_get('/', self.front)
         route.add_get('/inter.woff2', self.file('inter.woff2', 7 * DAY))
-        route.add_get('/hero.jpg', self.file('hero.jpg', 7 * DAY))
+        for name in ('wall_bright.jpg', 'wall_dark.jpg'):
+            route.add_get('/' + name, self.file(name, 7 * DAY))
         route.add_get('/ladn.png', self.file('ladn.png', 7 * DAY))
         for name in ('raus', 'ladn'):                      # the app on the home screen of a phone: its icon and how it opens
             route.add_get(f'/app/{name}.png', self.file(f'app/{name}.png', DAY))

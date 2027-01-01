@@ -113,8 +113,8 @@ class Page(BaseHTTPRequestHandler):
             return self.lesson_photo(path[7:])
         if path == '/inter.woff2':
             return self.out(read_file(PAGE_FOLDER, 'inter.woff2'), 'font/woff2')
-        if path == '/hero.jpg':
-            return self.out(read_file(PAGE_FOLDER, 'hero.jpg'), 'image/jpeg')
+        if path in ('/wall_bright.jpg', '/wall_dark.jpg'):
+            return self.out(read_file(PAGE_FOLDER, path[1:]), 'image/jpeg')
         if path in ('/app/raus.png', '/app/ladn.png', '/app/raus.json', '/app/ladn.json'):        # the app on the home screen of a phone
             return self.out(read_file(PAGE_FOLDER, path[1:]), 'image/png' if path.endswith('.png') else 'application/json')
         if path == '/ladn.png':

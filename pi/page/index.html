@@ -16,7 +16,8 @@
   <script src="/page/look.js"></script>
   <link rel="stylesheet" href="/page/style.css">
   <!-- the photo of the Sort tab is fetched with the page, so it is there when the tab opens -->
-  <link rel="preload" as="image" href="/hero.jpg">
+  <link rel="preload" as="image" href="/wall_bright.jpg">
+  <link rel="preload" as="image" href="/wall_dark.jpg">
   <!-- app.js starts the page when all of it is there. Nothing is painted before that. -->
   <script type="module" src="/page/app.js" blocking="render"></script>
   <link rel="modulepreload" href="/page/beans.js">
@@ -43,6 +44,7 @@
   <link rel="modulepreload" href="/page/wifi.js">
 </head>
 <body>
+  <div id="wall"></div>
   <!-- The drawings of all icons. An icon is used with <svg class="i"><use href="#name"/></svg>. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>

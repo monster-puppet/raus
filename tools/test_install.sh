@@ -81,7 +81,7 @@ for _ in $(seq 40); do curl -fs http://127.0.0.1:8642/link/state > /dev/null 2>&
 ok 'machine runs with the programs of this Debian' 'curl -fs http://127.0.0.1:8642/state | grep -q "\"version\": \"$(cat VERSION)\"" && curl -fs http://127.0.0.1:8642/link/state | grep -q "\"able\": true"'
 styles="$(cd pi/page && ls *.css 2> /dev/null | sed 's|^|page/|' || true)"
 scripts="$(cd pi/page && ls *.js 2> /dev/null | sed 's|^|page/|' || true)"
-ok 'the control page and its files come' '[ -n "$styles" ] && [ -n "$scripts" ] && curl -fs http://127.0.0.1:8642/ -o /tmp/page.html && grep -qi "<html" /tmp/page.html && (for f in $styles $scripts inter.woff2 hero.jpg films/pour.mp4; do curl -fs "http://127.0.0.1:8642/$f" -o /dev/null || exit 1; done)'
+ok 'the control page and its files come' '[ -n "$styles" ] && [ -n "$scripts" ] && curl -fs http://127.0.0.1:8642/ -o /tmp/page.html && grep -qi "<html" /tmp/page.html && (for f in $styles $scripts inter.woff2 wall_bright.jpg wall_dark.jpg films/pour.mp4; do curl -fs "http://127.0.0.1:8642/$f" -o /dev/null || exit 1; done)'
 pkill -f launch.py
 sleep 3
 ok 'nothing stays behind when the launcher ends' '! pgrep -f "web.py virtual" > /dev/null'

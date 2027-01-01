@@ -349,7 +349,7 @@ async def main():
             and headers.get('Referrer-Policy') == 'no-referrer' and "frame-ancestors 'none'" in headers.get('Content-Security-Policy', '')
         ok('every answer tells the browser to be careful', careful, dict(headers))
         ok('the page for connecting may run the script inside it', "script-src 'self' 'unsafe-inline';" in headers.get('Content-Security-Policy', ''))
-        for name in ('inter.woff2', 'hero.jpg', 'ladn.png'):
+        for name in ('inter.woff2', 'wall_bright.jpg', 'wall_dark.jpg', 'ladn.png'):
             status, headers, content = await fetch(f'{HOME}/{name}')
             ok(f'{name} without a login, kept for a week',
                status == 200 and content == page_file(name) and headers.get('Cache-Control') == 'max-age=604800', (status, headers.get('Cache-Control')))

@@ -24,6 +24,7 @@ let low;                     // height of the lines for the pale beans
 let background;              // everything that stands still, drawn once
 let puffPicture;
 let ringPicture;
+let ink;                     // the colours of the look, see INKS
 let beanPictures;            // two good beans and a pale one
 let beans = [];              // the beans on their way
 let coming = [];             // the beans that start soon: [second, pale or not]
@@ -37,6 +38,12 @@ let plannedUntil = 0;
 let lastTime = 0;
 let lane = 0;
 let row = 0;
+
+// What is drawn on the photo, for the bright and the dark look.
+const INKS = {
+  bright: { good: [['#4f2a15', '#d9b48a'], ['#6b3c20', '#e2c099']], line: '60,38,18', light: '90,62,34', air: '96,142,172', word: '#3b332a', out: '#a33a0a', way: '190,84,36', nozzle: '#6d6256', pale: '#fff6dd', edge: '#94702f' },
+  dark: { good: [['#c4875a', '#3a2012'], ['#d69a6c', '#432616']], line: '255,236,214', light: '246,235,210', air: '214,234,246', word: '#e2d9cb', out: '#ffb491', way: '242,166,127', nozzle: '#d8d2c8', pale: '#f6dda6', edge: '#8a6a35' },
+};
 
 // A still picture instead of movement: for people who want it, and on the screen of the Pi itself,
 // which is busy with the cameras. To let it move there too, delete everything from || on.
@@ -59,23 +66,24 @@ function fade(gradient, ...stops) {
 // The height of lane i (0 to 6) at the place x, and the way of a pale bean of row r after the nozzles.
 function goodPath(i, x) {
   const u = (x - gate) / width;
-  return middle + height * (-.035 * Math.sin(u * 5) - .05 * smooth(u * 2) + (i - 3) * .052 * (.36 + .64 * smooth(Math.abs(u) * 2.4)));
+  return middle + height * (-.035 * Math.sin(u * 5) - .05 * smooth(u * 2) + (i - 3) * .075 * (.5 + .5 * smooth(Math.abs(u) * 2.4)));
 }
-const palePath = (i, r, x) => mix(goodPath(i, x), low + (r - 1) * height * .036, smooth((x - gate) / width / .3));
+const palePath = (i, r, x) => mix(goodPath(i, x), low + (r - 1) * height * .045, smooth((x - gate) / width / .3));
 
 // Everything that stands still, and one picture of every bean, is drawn once for this size.
 function prepare() {
+  ink = INKS[document.documentElement.dataset.look] || INKS.bright;
   density = Math.min(2, devicePixelRatio || 1);
   gate = width * .45;
-  middle = height * .53;
-  low = height * .86;
-  size = Math.max(12, Math.min(16, height * .04));
+  middle = height * .47;
+  low = height * .9;
+  size = Math.max(18, Math.min(26, height * .078));
   beans = [];
   puffs = [];
   canvas.width = Math.round(width * density);
   canvas.height = Math.round(height * density);
 
-  beanPictures = [['#8e5a3a', '#2a160b'], ['#a06a46', '#2f190d'], ['#f6dda6', '#8a6a35']].map(([body, crease]) => picture(size * 2, size * 2, x => {
+  beanPictures = [...ink.good, [ink.pale, ink.edge]].map(([body, crease], n) => picture(size * 2, size * 2, x => {
     x.translate(size, size);
     x.rotate(.62);
     x.fillStyle = body;
@@ -83,7 +91,8 @@ function prepare() {
     x.ellipse(0, 0, size * .36, size * .5, 0, 0, 7);
     x.fill();
     x.strokeStyle = crease;
-    x.lineWidth = 1.3;
+    x.lineWidth = size * .09;
+    if (n == 2) x.stroke();      // the pale one has an edge, to be seen on the bright photo
     x.beginPath();
     x.moveTo(0, -size * .4);
     x.bezierCurveTo(-size * .2, -size * .12, size * .2, size * .12, 0, size * .4);
@@ -92,14 +101,14 @@ function prepare() {
 
   ringPicture = picture(size * 2.4, size * 2.4, x => {
     x.strokeStyle = '#ff7a42';
-    x.lineWidth = 2.2;
+    x.lineWidth = 3;
     x.beginPath();
     x.arc(size * 1.2, size * 1.2, size * .95, 0, 7);
     x.stroke();
   });
 
   puffPicture = picture(64, 64, x => {
-    x.fillStyle = fade(x.createRadialGradient(32, 32, 0, 32, 32, 32), [0, 'rgb(214,234,246)'], [.4, 'rgba(214,234,246,.42)'], [1, 'rgba(214,234,246,0)']);
+    x.fillStyle = fade(x.createRadialGradient(32, 32, 0, 32, 32, 32), [0, `rgb(${ink.air})`], [.4, `rgba(${ink.air},.42)`], [1, `rgba(${ink.air},0)`]);
     x.fillRect(0, 0, 64, 64);
   });
 
@@ -110,29 +119,29 @@ function prepare() {
       x.stroke();
     };
     // seven lanes for the good beans, three lines for the pale ones
-    x.strokeStyle = 'rgba(255,236,214,.09)';
+    x.strokeStyle = `rgba(${ink.line},.2)`;
     for (let i = 0; i < 7; i++) line(0, at => goodPath(i, at));
-    x.lineWidth = 1.2;
-    x.strokeStyle = fade(x.createLinearGradient(gate, 0, width * .75, 0), [0, 'rgba(242,166,127,.15)'], [1, 'rgba(242,166,127,.75)']);
+    x.lineWidth = 2.2;
+    x.strokeStyle = fade(x.createLinearGradient(gate, 0, width * .75, 0), [0, `rgba(${ink.way},.3)`], [1, `rgba(${ink.way},1)`]);
     for (let r = 0; r < 3; r++) line(gate, at => palePath(3, r, at));
     // the light of the cameras
     const top = middle - height * .17;
-    x.fillStyle = fade(x.createLinearGradient(0, top, 0, top + height * .34), [0, 'rgba(246,235,210,0)'], [.3, 'rgba(246,235,210,.9)'], [.7, 'rgba(246,235,210,.9)'], [1, 'rgba(246,235,210,0)']);
+    x.fillStyle = fade(x.createLinearGradient(0, top, 0, top + height * .34), [0, `rgba(${ink.light},0)`], [.3, `rgba(${ink.light},.9)`], [.7, `rgba(${ink.light},.9)`], [1, `rgba(${ink.light},0)`]);
     x.fillRect(gate - .8, top, 1.6, height * .34);
     // the nozzle
-    x.fillStyle = '#d8d2c8';
+    x.fillStyle = ink.nozzle;
     x.fillRect(gate - 4, middle - height * .195, 8, 9);
     x.fillStyle = '#f2a67f';
     x.beginPath();
     x.roundRect(gate - 12, middle - height * .195 - 13, 24, 15, 3);
     x.fill();
     // the two words at the right edge
-    x.font = '500 14px Inter,system-ui,sans-serif';
+    x.font = '600 16px Inter,system-ui,sans-serif';
     x.textAlign = 'right';
-    x.fillStyle = '#d6cfc5';
-    x.fillText('Good', width - 18, goodPath(0, width - 30) - 16);
-    x.fillStyle = '#ff9a6b';
-    x.fillText('Pale, out', width - 18, low - 33);
+    x.fillStyle = ink.word;
+    x.fillText('Good', width * .9, goodPath(0, width * .9) - size * .8);
+    x.fillStyle = ink.out;
+    x.fillText('Pale, out', width * .9, low - height * .045 - size * .75);
   });
 }
 
@@ -161,7 +170,7 @@ function paint(t) {
     for (let i = 0; i < 10; i++) {
       const e = mix((i + .6) / 10 * grow, (i + 4) / 12.5, drift);
       const s = mix(7, height * .13, e) * (1 + age * .35);
-      pen.globalAlpha = .6 * (1 - age) ** 2 * (1 - e * .55);
+      pen.globalAlpha = .9 * (1 - age) ** 2 * (1 - e * .55);
       put(puffPicture, gate, middle - height * .195 + 10 + e * height * .36, s, s * 2.2);
     }
   }
@@ -240,11 +249,12 @@ export function startStream() {
   canvas = $('cv');
   pen = canvas.getContext('2d');
   new ResizeObserver(fit).observe(canvas);
-  // the words in the picture need the font
-  document.fonts.ready.then(() => {
+  const redraw = () => {
     background = 0;
     fit();
-  });
+  };
+  document.fonts.ready.then(redraw);       // the words in the picture need the font
+  new MutationObserver(redraw).observe(document.documentElement, { attributeFilter: ['data-look'] });
 }
 
 // Called with every answer of the machine: good and pale beans so far, or null for good when no batch runs.

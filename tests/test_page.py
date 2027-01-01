@@ -158,7 +158,7 @@ ok('every icon that is drawn is used, but for the seven spare ones', drawn - use
 
 early = re.findall(r'<link rel="preload" as="image" href="(/[^"]+)">', index)
 ok('index.html fetches the photo of the Sort tab with the page, so it is there when the tab opens',
-   early == ['/hero.jpg'] and 'url(/hero.jpg)' in sheet, early)
+   early == ['/wall_bright.jpg', '/wall_dark.jpg'] and all(f'url({name})' in sheet for name in early), early)
 
 # ---- History shows only numbers that the sorter gives
 given = Timing(None)

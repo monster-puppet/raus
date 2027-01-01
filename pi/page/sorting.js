@@ -80,7 +80,7 @@ export function drawStage(working, batch, sorting) {
   say($('state'), headline(batch, sorting));
   say($('sub'), subline(working, sorting));
   document.querySelector('.stage .tx').classList.toggle('up', !!(sorting && batch));
-  document.querySelector('.stage').classList.toggle('live', sorting);
+  document.body.classList.toggle('sorting', sorting);
   const title = (machine.virtual ? 'Pretend machine, ' : '') + 'RAUS';
   if (document.title != title) document.title = title;
   // a test of single parts stays ready for a few seconds after the last one: then there is nothing to stop
