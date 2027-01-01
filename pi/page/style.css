@@ -456,6 +456,12 @@ section {
   opacity: 1;
 }
 
+/* The fading edges are extra work for the Pi with every picture */
+[data-own] .stage canvas {
+  -webkit-mask: none;
+  mask: none;
+}
+
 .stage .tx {
   position: absolute;
   left: 0;

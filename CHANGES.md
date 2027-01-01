@@ -1,5 +1,9 @@
 # Changes
 
+## 2.7.30
+- The sorting animation also moves on the screen of the machine, at 20 pictures per second. It stands still if the cameras become slower
+- Both trays shake with full strength unless something else is set, also after a calibration
+
 ## 2.7.29
 - Waking up from standby, the picture spreads from the middle to the edges, and bright parts come before dark ones
 - Settings > Machine and General: a list of what is on the page, with a mark for where you are. Tap a name to go there

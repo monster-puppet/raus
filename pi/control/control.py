@@ -90,7 +90,7 @@ class Control:
         self.tray = [36.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
         self.light = False                     # the light, as the page Test wants it
         self.pumping = False                   # the compressor runs for the page Test
-        self.shake = dict(on=[False, False], hz=36.0, power=0.5)     # the trays, as the page Test wants them
+        self.shake = dict(on=[False, False], hz=36.0, power=1.0)     # the trays, as the page Test wants them
         self.drops = []                        # the beans of the drop test: (what was seen, its photo from each camera)
         self.drop_stays = False                # something lies in front of a camera during the drop test
         self.tests = None                      # what the page Test still wants to try. None: that job takes nothing more

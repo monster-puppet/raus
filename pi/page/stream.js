@@ -38,6 +38,8 @@ let plannedUntil = 0;
 let lastTime = 0;
 let lane = 0;
 let row = 0;
+let late = 0;                // how many answers in a row said that a camera is too slow
+let tired = false;           // that happened in this batch: no more movement until the next one
 
 // What is drawn on the photo, for the bright and the dark look.
 const INKS = {
@@ -45,9 +47,13 @@ const INKS = {
   dark: { good: [['#c4875a', '#3a2012'], ['#d69a6c', '#432616']], line: '255,236,214', light: '246,235,210', air: '214,234,246', word: '#e2d9cb', out: '#ffb491', way: '242,166,127', nozzle: '#d8d2c8', pale: '#f6dda6', edge: '#8a6a35' },
 };
 
-// A still picture instead of movement: for people who want it, and on the screen of the Pi itself,
-// which is busy with the cameras. To let it move there too, delete everything from || on.
-const calm = () => still.matches || location.hostname == 'localhost' && !machine.virtual;
+// A still picture instead of movement, for people who want it.
+const calm = () => still.matches || tired;
+// On the screen of the Pi itself it moves at 20 pictures per second, and not at all if the cameras fall below their 120:
+// the sorting needs the Pi more than the drawing does.
+const ENOUGH = 114;
+const slow = () => location.hostname == 'localhost' && !machine.virtual;
+const next = () => slow() ? setTimeout(() => requestAnimationFrame(step), 40) : requestAnimationFrame(step);   // 40 ms, then the next of the 60 per second
 
 // A small canvas that is drawn once. After that only pictures are copied.
 function picture(w, h, draw) {
@@ -225,14 +231,14 @@ function step(ms) {
     if (t - start < .6) born(start, pale);
   }
   paint(t);
-  frame = requestAnimationFrame(step);
+  frame = next();
 }
 
 // Starts the movement, or draws the still picture.
 function go() {
   if (!running || !visible) return;
   if (!calm()) {
-    frame = frame || requestAnimationFrame(step);
+    frame = frame || next();
     return;
   }
   beans = [];
@@ -270,6 +276,8 @@ export function startStream() {
 // Called with every answer of the machine: good and pale beans so far, or null for good when no batch runs.
 export function feed(good, pale) {
   const was = running;
+  late = slow() && Object.values(machine.how).some(camera => camera.fps < ENOUGH) ? late + 1 : 0;      // one hiccup is nothing
+  tired = was && (tired || late > 1);
   running = good !== null;
   canvas.classList.toggle('on', running);
   if (!running) {

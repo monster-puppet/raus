@@ -19,7 +19,7 @@ DEFAULT = dict(
     puff=0.012,                        # length of a puff, seconds
     bias=[0.0] * 4,                    # what a bean seems to do behind the jets without being hit
     hz=[36.0, 50.0],                   # shakes per second of tray 1 and tray 2
-    power=[0.35, 0.6],                 # and how hard
+    power=[1.0, 1.0],                  # and how hard, 1 = all the magnets can do
     target_rate=30.0,                  # beans per second
     pressure=1.5,                      # bar
     colour=None,                       # the line between good and pale: dict(w=, limit=, good=)
@@ -263,7 +263,7 @@ class Sorter:
         rate = self.rate(now)
         error = self.cal['target_rate'] - rate
         feed = self.cal['power'][0] if self._feed is None else self._feed
-        self._feed = np.clip(feed + error * 0.0012, 0.08, 0.9)
+        self._feed = np.clip(feed + error * 0.0012, 0.08, 1.0)
         self.hardware.trays(self.cal['hz'][0], float(np.clip(self._feed + error * 0.004, 0.05, 1.0)),
                             self.cal['hz'][1], self.cal['power'][1])
         return rate

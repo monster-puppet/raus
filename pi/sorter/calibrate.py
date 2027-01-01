@@ -80,7 +80,7 @@ def trays(machine, cal, say):
         cal['hz'][tray] = round(peak - 2.0, 1)
         found.append(f'tray {tray + 1} shakes best at {peak:.0f} per second')
     say('Trays: ' + ', '.join(found))
-    cal['power'] = [0.3, 0.6]
+    cal['power'] = list(DEFAULT['power'])
 
 
 def view(machine, cal, say, seconds=14.0):
