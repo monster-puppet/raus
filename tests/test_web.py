@@ -93,8 +93,11 @@ class Request:
     def get_metadata(self):
         return dict(SensorTimestamp=int((time.perf_counter() + ahead[0]) * 1e9), AnalogueGain=7.98, ExposureTime=199, LensPosition=10.0)
 
+    def __init__(self, size):
+        self.size = size
+
     def make_array(self, name):
-        return np.full((432, 768, 3), 12, np.uint8)
+        return np.full((self.size[1], self.size[0], 3), 12, np.uint8)
 
     def release(self):
         pass
@@ -112,7 +115,7 @@ class Camera:
         return settings
 
     def configure(self, settings):
-        pass
+        self.size = settings['main']['size']
 
     def set_controls(self, settings):
         self.now = {**getattr(self, 'now', {}), **settings}
@@ -140,12 +143,12 @@ class Camera:
 
     def capture_array(self, wait=None):
         self._wait(wait)
-        return np.full((432, 768, 3), 12, np.uint8)
+        return np.full((self.size[1], self.size[0], 3), 12, np.uint8)
 
     def capture_request(self, wait=None):
         self._wait(wait)
         time.sleep(1 / 120)
-        return Request()
+        return Request(self.size)
 
 
 sys.modules['serial'] = types.SimpleNamespace(Serial=Serial)
@@ -394,7 +397,7 @@ ok('switched on, a batch leaves a folder that says what it was sorted with',
    os.path.isdir(folder) and read('about.json')['calibration'] == json.loads(json.dumps(control.cal_now))
    and read('about.json')['calibration']['colour'] and read('about.json')['name'] == 'With data'
    and read('about.json')['profile'] == dict(id='test', name=control.profile_now['name'])
-   and (read('about.json')['pictures_per_second'], read('about.json')['picture_size']) == (120, [768, 432]), os.listdir(DATA))
+   and (read('about.json')['pictures_per_second'], read('about.json')['picture_size']) == (120, [384, 216]), os.listdir(DATA))
 summary = read('summary.json')
 print('    collected:', {key: value for key, value in summary.items() if key != 'outcome'})
 pictures = list(replay.lines(folder, 'pictures.jsonl'))
@@ -408,11 +411,11 @@ bursts = list(replay.lines(folder, 'bursts.jsonl'))
 whole = cv2.imread(os.path.join(folder, 'bursts', bursts[0]['file'])) if bursts else None
 ok('a burst holds whole pictures of both cameras exactly as they were taken',
    bursts and {burst['camera'] for burst in bursts} == {'A', 'B'} and len(bursts) <= 48
-   and whole is not None and whole.shape == (432, 768, 3) and int(whole.min()) == int(whole.max()) == 12, len(bursts))
+   and whole is not None and whole.shape == (216, 384, 3) and int(whole.min()) == int(whole.max()) == 12, len(bursts))
 empty, masked = (cv2.imread(os.path.join(folder, name + '_A.png'), cv2.IMREAD_UNCHANGED) for name in ('empty', 'masked'))
 ok('what each camera took for the empty machine is kept too',
-   empty is not None and empty.shape == (432, 768, 3) and int(empty.max()) == 12 + 14
-   and masked is not None and masked.shape == (432, 768) and int(masked.min()) == 255 and os.path.exists(os.path.join(folder, 'masked_B.png')))
+   empty is not None and empty.shape == (216, 384, 3) and int(empty.max()) == 12 + 14
+   and masked is not None and masked.shape == (216, 384) and int(masked.min()) == 255 and os.path.exists(os.path.join(folder, 'masked_B.png')))
 readings = list(replay.lines(folder, 'readings.jsonl'))
 ok('and the readings of the Pico: pressure, pump, puffs that came too late',
    readings and readings[-1]['pico'] == [2.0, 1.0, 5.0, 0.0, 1.17] and readings[-1]['lost'][1] == 0 and readings[-1]['good'] == 0, readings[-1:])
@@ -578,6 +581,48 @@ ok('closed', free())
 ask('/cam/A')
 ok('the cameras go off again when nobody looks', until(lambda: len(open_now) == 3) and until(lambda: not open_now, 12))
 
+# ---- the size of the camera pictures
+ok('small pictures are the usual ones', control.prefs['size'] == 384)
+ask('/cam/A')
+ok('the cameras run with them', until(lambda: control.eye.machine and control.eye.machine.look('A')) and control.eye.machine.look('A')[0].shape == (216, 384, 3))
+ask('/prefs', dict(size=768))
+ok('another size is taken at once, also while somebody looks', until(lambda: ask('/cam/A')[0] and control.eye.machine and control.eye.machine.look('A')
+   and control.eye.machine.look('A')[0].shape == (432, 768, 3), 12) and Control().prefs['size'] == 768)
+for nonsense in (100, '384', True, None, [384]):
+    ask('/prefs', dict(size=nonsense))
+ok('no other sizes', control.prefs['size'] == 768)
+ask('/prefs', dict(size=384))
+ok('and back', control.prefs['size'] == 384)
+
+# ---- the drop test: one bean at a time, on the pretend machine
+was_virtual, control.virtual = control.virtual, True
+ok('the drop test starts', json.loads(ask('/start', dict(job='drop'))[2])['error'] is None)
+ok('it tells about every bean', until(lambda: len((json.loads(ask('/state')[2]).get('drop') or dict(beans=[]))['beans']) >= 2, 15))
+first = json.loads(ask('/state')[2])['drop']['beans'][0]
+ok('how often both cameras saw it, and its brightness', first['n'] == 1 and all(first[cam] and first[cam]['pictures'] >= 3 and 20 < first[cam]['light'] < 80 for cam in 'AB'), first)
+ok('its fall is shown from both cameras', all(ask('/drop/1' + cam)[2][:2] == b'\xff\xd8' for cam in 'AB'))
+ok('but no other bean', all(ask('/drop/' + name)[0] == 404 for name in ('99A', '1C', '', 'A', '../A')))
+ask('/stop', {})
+ok('it stops, and the beans stay to be looked at', free() and control.error is None and ask('/drop/1A')[0] == 200, control.error)
+kept = os.path.join(DATA, 'drop_test')
+lines = [json.loads(line) for line in open(os.path.join(kept, 'drops.jsonl'))]
+import cv2
+ok('every picture of every bean is kept, with what was found in it, and also empty ones', len(lines) == len(control.drops) >= 2 and all(
+    cv2.imread(os.path.join(kept, one['file'])).shape == (216, 384, 3) for line in lines for one in line['pictures'])
+    and any(one['beans'] for one in lines[0]['pictures']) and any(not one['beans'] for one in lines[0]['pictures'])
+    and 'exposure_us' in json.load(open(os.path.join(kept, 'about.json')))['calibration'], len(lines))
+before = sorted(os.listdir(kept))
+control.start('drop')
+until(lambda: control.state == 'running')
+control.stop()
+ok('a test without a bean leaves the one before', free() and sorted(os.listdir(kept)) == before)
+control.start('drop')
+until(lambda: control.drops, 15)
+control.stop()
+ok('only the last test is kept', free() and len(open(os.path.join(kept, 'drops.jsonl')).readlines()) == len(control.drops) < len(lines) + 1
+   and not control.error, control.error)
+control.virtual = was_virtual
+
 status, _, body = ask('/start', dict(job='sort', batch='=1+1'))
 answer = json.loads(body)
 ok('start over the page', status == 200 and answer['error'] is None and answer['batch'], answer)
@@ -585,8 +630,8 @@ ok('runs', until(lambda: json.loads(ask('/state')[2])['state'] == 'running'))
 ask('/stop', {})
 ok('stop over the page', free())
 ok('prefs are kept', json.loads(ask('/prefs', dict(standby=30))[2]) == dict(error=None)
-   and json.loads(ask('/state')[2])['prefs'] == dict(standby=30, collect=True, logo='raus')
-   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=True, logo='raus'))
+   and json.loads(ask('/state')[2])['prefs'] == dict(standby=30, collect=True, logo='raus', size=384)
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=True, logo='raus', size=384))
 
 # the collected data over the page
 kept = json.loads(ask('/collected')[2])
@@ -613,9 +658,9 @@ ok('a count that cannot be right is refused, and the old one stays',
        dict(batch='data1', kept='10', out=[1, 0]), dict(batch='data1', kept=[1.5, 0], out=[1, 0]), dict(batch='data1', kept=[True, 0], out=[1, 0]),
        dict(batch='nothing', kept=[1, 0], out=[1, 0]), dict(batch='../collected/data1', kept=[1, 0], out=[1, 0]), dict()))
    and read('checked.json')['kept'] == [100, 2])
-ok('collecting can be switched off again', ask('/prefs', dict(collect=False))[0] == 200 and control.prefs == dict(standby=30, collect=False, logo='raus')
+ok('collecting can be switched off again', ask('/prefs', dict(collect=False))[0] == 200 and control.prefs == dict(standby=30, collect=False, logo='raus', size=384)
    and ask('/prefs', dict(collect='yes'))[0] == 200 and control.prefs['collect'] is False
-   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=False, logo='raus') and Control().prefs == dict(standby=30, collect=False, logo='raus'))
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=False, logo='raus', size=384) and Control().prefs == dict(standby=30, collect=False, logo='raus', size=384))
 ok('the logo can be chosen, and only one that exists', ask('/prefs', dict(logo='ladn'))[0] == 200 and Control().prefs['logo'] == 'ladn'
    and ask('/prefs', dict(logo='x'))[0] == 200 and control.prefs['logo'] == 'ladn' and ask('/ladn.png')[1]['Content-Type'] == 'image/png'
    and ask('/prefs', dict(logo='raus'))[0] == 200 and control.prefs['logo'] == 'raus')

@@ -210,6 +210,8 @@ class Door:
             return True
         if path[:7] == '/teach/' and path[7:].isdigit():   # a photo of the beans that are being taught
             return True
+        if path[:6] == '/drop/' and path[6:-1].isdigit() and path[-1] in 'AB':       # a bean of the drop test
+            return True
         return path[:9] == '/removed/' and path[9:].isalnum()          # a photo of a removed bean
 
     # ---- apps at home

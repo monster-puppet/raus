@@ -19,10 +19,9 @@ import numpy as np
 from .core import Stopped
 from .pictures import cut, find
 from .timing import missing
-from .vision import Finder
+from .vision import SIZES, Finder
 
 FRAME_RATE = 120                       # pictures per second of each camera. Some camera cables only manage 90
-PICTURE_SIZE = (768, 432)              # what the program looks at: half the size of what the chip reads
 CHIP_SIZE = (1536, 864)
 CAMERA_SILENT = 3.0                    # seconds without a picture: then the camera does not answer
 STAMP_TO_PICTURE = 0.004               # seconds from the time stamp that a camera gives a picture to the picture itself
@@ -171,11 +170,12 @@ class Pico:
 
 
 class Machine:
-    def __init__(self, cal, port=None):
+    def __init__(self, cal, port=None, size=SIZES[0]):
         from picamera2 import Picamera2
         from libcamera import controls
         self.pico = Pico(port)
         self.cal = cal
+        self.size = size               # of the pictures that the program looks at. The camera makes them small by itself
         self.cameras = {}
         self.finders = {}
         self.bright = False            # long exposure, only for looking: see show_bright
@@ -202,7 +202,7 @@ class Machine:
             camera = Picamera2(number)
             self.cameras[cam] = camera
             camera.configure(camera.create_video_configuration(
-                main=dict(size=PICTURE_SIZE, format='RGB888'), sensor=dict(output_size=CHIP_SIZE, bit_depth=10),
+                main=dict(size=self.size, format='RGB888'), sensor=dict(output_size=CHIP_SIZE, bit_depth=10),
                 buffer_count=6, controls=dict(FrameRate=FRAME_RATE)))
             gains = cal['gains'] or (2.0, 2.0)
             camera.set_controls(dict(
@@ -212,7 +212,7 @@ class Machine:
                 camera.start()
             except Exception as error:
                 raise RuntimeError(self._no_answer(cam)) from error
-            self.finders[cam] = Finder()
+            self.finders[cam] = Finder(self.size)
         self.pico.tell('L 1')                              # light on
         time.sleep(1.0)
         for cam, camera in self.cameras.items():           # nothing falls yet: this is what the empty machine looks like
@@ -310,7 +310,7 @@ class Machine:
             found = find(self.ring[cam], t, lab)
             if found:
                 picture, bean = found
-                photos.append((cam, cut(picture, bean[0] / 2, bean[1] / 2), lab))
+                photos.append((cam, cut(picture, bean[0], bean[1]), lab))
         return photos
 
     def burst(self):

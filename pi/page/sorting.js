@@ -12,6 +12,7 @@ const WORD = {
   teach: 'Taking photos',
   trays: 'Tray test',
   test: 'Testing parts',
+  drop: 'Drop test',
   look: 'Cameras on',
 };
 

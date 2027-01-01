@@ -85,7 +85,7 @@ machine only), and the counts so far: `good`, `rejected`, `too_late`, `hit`, `mi
 ### bursts/ and bursts.jsonl
 
 Every 30 seconds the last pictures of both cameras, about a fifth of a second, whole and without any
-loss (PNG, 768 x 432). `bursts.jsonl` has one line per picture: `burst`, `camera`, `t`, `file`, and
+loss (PNG, in the size under `picture_size` in `about.json`). `bursts.jsonl` has one line per picture: `burst`, `camera`, `t`, `file`, and
 the `beans` that were found in it, as in `pictures.jsonl`. For work on finding the beans.
 
 ### empty_A.png, masked_A.png (and B)
@@ -107,3 +107,18 @@ What the owner counted by hand (History > "Count by hand"):
 `out`: [beans of the box for pale beans that were looked at, good ones among them].
 This is the only place where the truth about a batch comes from: the machine itself cannot know
 whether a bean that it kept was really good.
+
+## The drop test
+
+Settings > Debug > Drop test keeps its last run in `~/.raus/drop_test` (always, whatever "Collect data" says).
+A new run replaces it as soon as its first bean has fallen.
+
+- `about.json`: version, `picture_size`, start, and the calibration with the camera settings.
+- `001A00.png`: bean 1, camera A, picture 0. About the last fifth of a second of both cameras, so also the empty
+  pictures before and after the bean. Whole, without any loss, just as the program gets them.
+- `drops.jsonl`: one line per bean: `n`, what the page shows (`A`, `B`, `good`), `how` (what the cameras said about
+  themselves), and `pictures`: `camera`, `t`, `file` and the `beans` that were found, as in `bursts.jsonl`.
+- `empty_A.png`, `masked_A.png` (and B): as for a batch.
+
+A bean that neither camera noticed is not in there. Nobody has told the machine which beans were pale:
+write down in which order they were dropped.

@@ -8,6 +8,7 @@ import { loadHistory } from './history.js';
 import { startKeyboard } from './keyboard.js';
 import { busy, machine, ownScreen, poll, pollLink, redraw } from './machine.js';
 import { drawLeaving, rest, sheet, startPower } from './power.js';
+import { drawDrops } from './drop.js';
 import { chooseLook, drawCalibrateButton, drawCalibration, drawMenu, drawSliders, drawTrayButton, loadCollected, lookAtAir, makeSliders, startSettings } from './settings.js';
 import { drawSetup, startSetup } from './setup.js';
 import { drawChoice, drawNext, drawNoContact, drawNumbers, drawStage, drawWarnings, startSorting } from './sorting.js';
@@ -39,6 +40,7 @@ function draw() {
   drawStage(working, batch, sorting);
   rest();
   drawMenu();
+  drawDrops();
   drawLeaving();
   drawWarnings(working, sorting);
   drawCalibrateButton(working);

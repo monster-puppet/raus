@@ -49,12 +49,21 @@ export async function pollNet() {
   if (machine.setup == 7) redraw.all();
 }
 
+// How well a network comes in, 0 to 100: four bars, the word and the number.
+const quality = signal => signal > 60 ? 'strong' : signal > 35 ? 'good' : 'weak';
+const bars = signal => {
+  const full = signal > 75 ? 4 : signal > 50 ? 3 : signal > 30 ? 2 : 1;
+  const show = make('span', { className: 'bars', ariaHidden: 'true' });
+  for (let n = 1; n <= 4; n++) show.append(make('i', { className: n <= full ? 'on' : '' }));
+  return show;
+};
+
 const line = text => make('p', { className: 'dim', style: 'margin:6px 0 14px', textContent: text });
 
 function drawNet() {
   const net = network;
   const spot = net.spot;
-  const shown = [net.now, net.list.map(x => [x.ssid, x.open]), net.work, net.error, net.done, spot && [spot.ssid, spot.joined, spot.itself], picked];
+  const shown = [net.now, net.list.map(x => [x.ssid, x.open, x.signal]), net.work, net.error, net.done, spot && [spot.ssid, spot.joined, spot.itself], picked];
   whenChanged(wifiBox, shown, () => {
     let parts;
     if (net.work) parts = [line(WORKING[net.work])];
@@ -96,17 +105,16 @@ function networks(net) {
   if (net.error) parts.push(make('p', { className: 'note', style: 'font-weight:500', textContent: net.error }));
   else if (now.why) parts.push(line(now.why));
   if (machine.setup == null) parts.push(line(now.ssid ? 'Connected to ' + now.ssid + '.' : now.wired ? 'Connected by cable.' : 'Not connected.'));
+  if (now.ssid && now.signal != null) {
+    parts.push(make('p', { className: 'dim heard', style: 'margin:6px 0 14px' }, `Signal: ${quality(now.signal)}, ${now.signal} %`, bars(now.signal)));
+  }
   const addresses = now.addresses || [];
   if (addresses.length) parts.push(line('Address of the machine: ' + addresses.join(' and ')));
 
   for (const found of net.list) {
     if (found.company) continue;           // a network that asks for a name too: the machine cannot join those
     const mine = found.ssid == now.ssid;
-    const quality = mine ? 'connected'
-      : found.open ? 'no password'
-      : found.signal > 60 ? 'strong'
-      : found.signal > 35 ? 'good'
-      : 'weak';
+    const words = (mine ? 'connected, ' : found.open ? 'no password, ' : '') + found.signal + ' %';
     const row = make('button', {
       className: 'it',
       type: 'button',
@@ -117,7 +125,7 @@ function networks(net) {
       },
     },
     make('div', {}, make('b', { textContent: found.ssid })),
-    make('small', { textContent: quality }));
+    make('small', { className: 'heard' }, words, bars(found.signal)));
     parts.push(make('div', { className: 'li' }, row, ...(picked == found.ssid ? [passwordForm(found)] : [])));
   }
 

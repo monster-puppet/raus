@@ -48,7 +48,7 @@ class FakeNmcli:
         if 'TYPE,STATE,CONNECTION' in line:
             return answer('ethernet:unavailable:\nwifi:connected:home\n')
         if 'ACTIVE,SSID' in line:
-            return answer(f"yes:{self.connections[self.active]['ssid']}\nno:Other\n" if self.active else '')
+            return answer(f"yes:{self.connections[self.active]['ssid']}:64\nno:Other:90\n" if self.active else '')
         if 'SSID,SIGNAL,SECURITY' in line:
             return answer('Roastery:40:WPA2\nRoastery:80:WPA2\nCaf\\:e \\\\ 1:55:\n:90:WPA2\nOffice:70:WPA2 802.1X\n')
         if 'show --active' in line:

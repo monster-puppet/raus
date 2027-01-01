@@ -1,5 +1,10 @@
 # Changes
 
+## 2.7.27
+- Settings > Debug: a drop test. Drop single beans past the cameras and see how often and how well both saw them. All pictures of the last test are kept
+- The resolution of the cameras can be chosen, and the usual one is smaller: 384 x 216. No pictures are lost any more, also with many beans at once
+- Settings > Wi-Fi shows how strong the signal is
+
 ## 2.7.26
 - The beans on the sorting picture lie and turn differently, each in its own way
 

@@ -10,15 +10,20 @@ import threading
 import cv2
 import numpy as np
 
+from .geometry import WIDTH
+
 HALF = 32                              # a photo of a bean is 64 x 64 pixels
 
 
 def cut(picture, x, y):
-    """64 x 64 pixels around a bean."""
+    """A photo of a bean. x, y: its place in full pixels. From a smaller picture it is blown up to the same 64 x 64."""
     height, width = picture.shape[:2]
-    x = int(min(max(x, HALF), width - HALF))
-    y = int(min(max(y, HALF), height - HALF))
-    return np.array(picture[y - HALF:y + HALF, x - HALF:x + HALF])
+    scale = WIDTH / width
+    half = round(2 * HALF / scale)
+    x = int(min(max(x / scale, half), width - half))
+    y = int(min(max(y / scale, half), height - half))
+    photo = np.array(picture[y - half:y + half, x - half:x + half])
+    return photo if half == HALF else cv2.resize(photo, (2 * HALF, 2 * HALF), interpolation=cv2.INTER_CUBIC)
 
 
 def find(recent, t, lab):

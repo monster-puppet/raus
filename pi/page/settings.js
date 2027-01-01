@@ -2,6 +2,7 @@
 // the machine (air pressure and trays) and general things (logo, colours, standby). Wi-Fi and firmware have their own files.
 import { showBright } from './cameras.js';
 import { $, attribute, icon, make, megabytes, number, setOnce, sure, write } from './dom.js';
+import { startDrops } from './drop.js';
 import { busy, handsOff, link, machine, post, touch } from './machine.js';
 import { slider } from './slider.js';
 import { showSwitch, startSwitch } from './switch.js';
@@ -14,6 +15,7 @@ const { applyLogo, applyLook, systemDark } = window;       // from look.js
 const PSI = 14.504;               // so many psi are one bar
 const LOOKS = { bright: 'Bright', dark: 'Dark', auto: 'Automatic' };
 // minutes until the screen goes dark, and the words for them
+const SIZES = [[384, '384 × 216'], [576, '576 × 324'], [768, '768 × 432']];      // of the camera pictures
 const STANDBY = [[2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [20, '20 minutes'], [60, '1 hour'], [0, 'Never']];
 // the settings of the machine that have a slider: [name, value in words, step]
 const MACHINE_SLIDERS = {
@@ -96,6 +98,20 @@ export function startSettings() {
     $('stby').append(button);
   }
 
+  for (const [size, words] of SIZES) {
+    const button = make('button', {
+      textContent: words,
+      onclick: () => {
+        touch();
+        showSize(size);
+        post('/prefs', { size });
+      },
+    });
+    button.dataset.v = size;
+    button.setAttribute('role', 'radio');
+    $('size').append(button);
+  }
+
   startSwitch('coll', async on => {
     await post('/prefs', { collect: on });
     loadCollected();
@@ -120,6 +136,7 @@ export function startSettings() {
   $('tpump').onclick = () => testPart({ do: 'pump' });
   $('tshow').onclick = () => showBright($('tcams').hidden);
 
+  startDrops();
   $('tray').onclick = () => post(machine.job == 'trays' && busy() ? '/stop' : '/start', { job: 'trays' });
   $('calall').onclick = () => post('/start', { job: 'calibrate' });
 }
@@ -138,6 +155,10 @@ export function chooseLook(choice) {
 function showLogo(name) {
   if (document.documentElement.dataset.logo != name) applyLogo(name);
   for (const button of $('logo').children) attribute(button, 'aria-checked', button.dataset.v == name);
+}
+
+function showSize(size) {
+  for (const button of $('size').children) attribute(button, 'aria-checked', button.dataset.v == size);
 }
 
 function showStandby(minutes) {
@@ -215,7 +236,7 @@ export function drawMenu() {
   writeTile('parts', m.job == 'trays' && busy() ? 'The trays are running' : 'Air ' + m.set.pressure.toFixed(1) + ' bar, trays');
   const testing = m.job == 'test' && busy();
   writeTile('test', m.light ? 'The light is on' : m.shake.on.includes(true) ? 'A tray is shaking' : 'Light, trays, valves, air');
-  for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && (!testing || button.id == 'tshow');
+  for (const button of document.querySelectorAll('#m_test button')) button.disabled = busy() && (!testing || button.id == 'tshow' || button.id == 'dgo') && !(m.job == 'drop' && button.closest('#dcard'));
   // between two parts the Pico is away for a moment: then the last pressure stays
   if (m.bar != null) showAir(m.bar, m.volts);
   else if (m.eye) showAir(null, null, m.eye);
@@ -229,6 +250,7 @@ export function drawMenu() {
   if (handsOff()) {
     showStandby(m.prefs.standby);
     showLogo(m.prefs.logo);
+    showSize(m.prefs.size);
     showSwitch('coll', m.prefs.collect);
     showSwitch('tlight', m.light);
     showShake(m.shake);

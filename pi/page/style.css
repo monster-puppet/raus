@@ -1252,6 +1252,91 @@ input[type=range]::-moz-range-thumb {
   margin: 0;
 }
 
+/* The drop test: the last beans, each with its colour and how bright both cameras saw it */
+#dcard {
+  margin-top: 12px;
+}
+
+#dshow {
+  margin-top: 14px;
+}
+
+#dshow figcaption {
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#dsay {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.drops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drops button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--thin);
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.drops button[aria-pressed=true] {
+  border-color: var(--ink);
+}
+
+.drops i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+
+/* How well a Wi-Fi comes in */
+.heard,
+.it .heard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 18px;
+}
+
+.bars i {
+  width: 5px;
+  height: 25%;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: .25;
+}
+
+.bars i:nth-child(2) {
+  height: 50%;
+}
+
+.bars i:nth-child(3) {
+  height: 75%;
+}
+
+.bars i:nth-child(4) {
+  height: 100%;
+}
+
+.bars .on {
+  opacity: 1;
+}
+
 /* The page Debug: a card for everything that belongs together */
 .card {
   padding: 14px 18px;

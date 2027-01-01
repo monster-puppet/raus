@@ -10,10 +10,12 @@ import time
 from sorter import calibrate, questions
 from sorter.beans import Guard, Teach
 from sorter.core import Sorter
+from sorter.drop import Drop, Recorder
 from where import version
 
 LESSON_BEANS = (100, 600)              # so many beans a lesson needs at least, and at most
 LESSON_RATE = 20.0                     # beans per second while photos are taken: slowly, one by one
+DROPS_KEPT = 20                        # the page shows so many beans of the drop test
 LIGHT_AT_MOST = 15 * 60                # seconds after which the test of single parts ends, also with the light or a tray on
 TEST_PUFF = 0.05                       # seconds a valve opens when it is tested
 TEST_PUMP = 5                        # seconds the compressor runs when it is tested
@@ -73,7 +75,7 @@ def _collect(control, machine, sorter):
         about = dict(
             batch=control.batch_id, name=control.batch, by=control.by, profile=control.profile_now, version=version(),
             virtual=control.virtual, started=control.started, clock_at_start=sorter.started, calibration=control.cal_now,
-            pictures_per_second=real.FRAME_RATE, picture_size=real.PICTURE_SIZE, jets_at=core.S_JET,
+            pictures_per_second=real.FRAME_RATE, picture_size=machine.size, jets_at=core.S_JET,
             sorter=dict(margin=sorter.MARGIN, decide_before=sorter.DECIDE_BEFORE, both_valves_within=sorter.BOTH_VALVES_WITHIN))
         control.collector = collector = Collector(control.collected.path(control.batch_id), about, machine)
         collector.watch(sorter)
@@ -245,4 +247,32 @@ def check(control):
             pass
 
 
-JOBS = dict(sort=sort, calibrate=calibrate_machine, colour=colour, teach=teach, trays=trays, test=test, check=check)
+def drop(control):
+    """The drop test: for every single bean that falls past the cameras, how well they have seen it. Only the cameras and the light are on.
+    All its pictures are kept, until the next drop test."""
+    machine = control.open_machine(control.cal)
+
+    def tell(told, photos):
+        control.drops = (control.drops + [(told, photos)])[-DROPS_KEPT:]
+
+    about = dict(version=version(), picture_size=machine.size, virtual=control.virtual, started=time.time(), calibration=control.cal)
+    recorder = Recorder(os.path.join(control.folder, 'drop_test'), about, machine, tell)
+    drops = Drop()
+    began = time.time()
+    next_bean = machine.now() + 2
+    try:
+        while not control.stop_wanted and time.time() - began < LIGHT_AT_MOST:
+            for cam, t, beans in machine.frames(0.5):
+                seen = drops.picture(cam, t, beans)
+                control.drop_stays = drops.stays
+                if seen:
+                    recorder.keep(seen)
+            recorder.check()
+            if control.virtual and machine.now() > next_bean:
+                machine.let_fall()
+                next_bean = machine.now() + 2
+    finally:
+        recorder.close()
+
+
+JOBS = dict(sort=sort, calibrate=calibrate_machine, colour=colour, teach=teach, trays=trays, test=test, check=check, drop=drop)

@@ -2,17 +2,25 @@
 import cv2
 import numpy as np
 
-SCALE = 2                              # the camera chip delivers half size pictures (768 x 432); positions are given in full pixels
-MIN_AREA, MAX_AREA = 100, 6000         # pixels: anything smaller is dust, anything larger is no bean
+from .geometry import WIDTH
+
+SIZES = ((384, 216), (576, 324), (768, 432))               # the pictures the owner can choose: small ones are faster. The first is the usual one
+MIN_AREA, MAX_AREA = 100, 6000         # pixels of the largest pictures: anything smaller is dust, anything larger is no bean
 NOISE = 14                             # so much brighter than the empty picture, of 255, counts as lit
 
 cv2.setNumThreads(1)                   # every camera has its own thread already
 
 
 class Finder:
-    """Knows the empty picture of one camera, and finds what is new in the next one."""
+    """Knows the empty picture of one camera, and finds what is new in the next one.
 
-    def __init__(self):
+    It works with every size of picture. Positions are given in full pixels of the chip, sizes of beans in pixels
+    of the largest pictures: so nobody else has to know how large the pictures are.
+    """
+
+    def __init__(self, size=SIZES[-1]):
+        self.scale = WIDTH / size[0]                       # full pixels for each pixel of the picture
+        self._share = (2 / self.scale) ** 2                # so many pixels are left of one pixel of the largest pictures
         self.background = None
         self.keep = None
         self._kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
@@ -24,7 +32,7 @@ class Finder:
         # out for each colour: older versions of OpenCV add a single number to the first colour only.
         self.background = cv2.add(empty, (NOISE, NOISE, NOISE, 0))
         lit = (empty.max(2) > 90).astype(np.uint8)
-        self.keep = np.where(cv2.dilate(lit, np.ones((9, 9))) == 0, 255, 0).astype(np.uint8)
+        self.keep = np.where(cv2.dilate(lit, np.ones((int(18 / self.scale) | 1,) * 2)) == 0, 255, 0).astype(np.uint8)
 
     def __call__(self, frame):
         """All beans in one picture (RGB): a list of (x, y, [L, a, b], size in pixels)."""
@@ -37,9 +45,10 @@ class Finder:
         frame = frame[top:top + height, left:left + width]
         count, labels, stats, centres = cv2.connectedComponentsWithStats(mask, connectivity=8, ltype=cv2.CV_16U)
         beans = []
+        scale, middle = self.scale, (self.scale - 1) / 2
         for i in range(1, count):
             x, y, w, h, area = (int(v) for v in stats[i])
-            if area < MIN_AREA or area > MAX_AREA:
+            if not MIN_AREA * self._share <= area <= MAX_AREA * self._share:
                 continue
             shape = (labels[y:y + h, x:x + w] == i).astype(np.uint8)
             colour = self._colour(frame[y:y + h, x:x + w], shape)
@@ -52,7 +61,7 @@ class Finder:
                 found = [((round(centres[i][0] * area) + area * left) / area,
                           (round(centres[i][1] * area) + area * top) / area, area)]
             for mx, my, size in found:
-                beans.append((float(mx * SCALE + 0.5), float(my * SCALE + 0.5), list(colour), float(size)))
+                beans.append((float(mx * scale + middle), float(my * scale + middle), list(colour), float(size / self._share)))
         return beans
 
     def _brighter_than_empty(self, frame):
@@ -74,21 +83,20 @@ class Finder:
 
     def _colour(self, pixels, shape):
         """L, a, b of a bean: the middle of its inner pixels. The rim is left out when enough remains."""
-        core = cv2.erode(shape, self._kernel, iterations=2)
-        if cv2.countNonZero(core) <= 30:
+        core = cv2.erode(shape, self._kernel, iterations=round(4 / self.scale))
+        if cv2.countNonZero(core) <= 30 * self._share:
             core = shape
         rgb = np.median(pixels[core > 0], 0).astype(np.uint8)
         lab = cv2.cvtColor(rgb[None, None], cv2.COLOR_RGB2LAB)[0, 0].astype(float)
         return [lab[0] / 2.55, lab[1] - 128, lab[2] - 128]
 
-    @staticmethod
-    def _two_beans(shape, w, h, area):
+    def _two_beans(self, shape, w, h, area):
         """Perhaps two beans that touch: then the two middles, measured inside this shape. Otherwise None."""
         if not (max(w, h) > 1.6 * min(w, h) or area < 0.62 * w * h):
             return None
         distance = cv2.distanceTransform(shape, cv2.DIST_L2, 3)
         thick = (distance > 0.7 * distance.max()).astype(np.uint8)
         count, _, stats, centres = cv2.connectedComponentsWithStats(thick)
-        if count == 3 and min(stats[1:, 4]) > 6:
+        if count == 3 and min(stats[1:, 4]) > 6 * self._share:
             return [(centres[j][0], centres[j][1]) for j in (1, 2)]
         return None

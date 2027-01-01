@@ -10,6 +10,7 @@ from .core import Stopped
 from .geometry import WIDTH, HEIGHT
 from .pictures import cut, find
 from .twin import Twin
+from .vision import SIZES
 
 # L, a, b of good beans and of quakers for three roasts. Guesses, only for trying things out.
 ROAST = dict(light=((46.0, 12.0, 22.0), (62.0, 10.0, 32.0)),
@@ -20,9 +21,10 @@ ROAST = dict(light=((46.0, 12.0, 22.0), (62.0, 10.0, 32.0)),
 class Pretend(Twin):
     roast = 'medium'                   # the control page of the pretend machine can change what is in the hopper
 
-    def __init__(self, cal, seed=4):
+    def __init__(self, cal, seed=4, size=SIZES[-1]):
         super().__init__(seed, beans=900)
         self.cal = cal
+        self.size = size
         self.colours = {kind: (np.array(ROAST[self.roast][kind]), self.colours[kind][1]) for kind in (0, 1)}
         self.last = {}
         self.bright = False
@@ -51,6 +53,11 @@ class Pretend(Twin):
             self.empty, self.beans = True, []
         else:
             self.kind, self.empty, self.beans_left = None, False, 1e9
+
+    def let_fall(self):
+        """One single bean, for the drop test."""
+        self._due, self.clump = 1.5, 0
+        self._spawn(0.0)
 
     def white(self):
         return [200.0] * 3
@@ -98,7 +105,7 @@ class Pretend(Twin):
             found = find(self.ring[cam], t, lab)
             if found:
                 bean = found[1]
-                photos.append((cam, lambda bean=bean: cut(self.draw([bean])[0], bean[0] / 2, bean[1] / 2), lab))
+                photos.append((cam, lambda bean=bean: cut(self.draw([bean])[0], bean[0], bean[1]), lab))
         return photos
 
     def burst(self):
@@ -137,4 +144,6 @@ class Pretend(Twin):
             cv2.ellipse(picture, middle, (18, 1), turned, 0, 360, [int(v * 0.6) for v in colour], 1, cv2.LINE_AA)
         if self.paper:
             picture[26:-26, 90:-90] = (232, 230, 224)
+        if picture.shape[1] != self.size[0]:
+            picture = cv2.resize(picture, self.size, interpolation=cv2.INTER_AREA)
         return picture, [(x, y, lab, 1100.0) for x, y, lab, _ in beans]

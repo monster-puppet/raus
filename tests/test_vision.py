@@ -6,7 +6,8 @@ from helper import Checks
 import cv2
 import numpy as np
 
-from sorter.vision import NOISE, Finder
+from sorter.pictures import cut
+from sorter.vision import NOISE, SIZES, Finder
 
 ok = Checks()
 random = np.random.default_rng(3)
@@ -126,4 +127,53 @@ for number in range(1200):
     without += not found
 ok(f'the same beans as in the whole picture, to the last digit ({with_bean} pictures with beans, {without} without)',
    different == 0 and with_bean > 600 and without > 100, (different, with_bean, without))
+# ---- the drop test: one bean at a time, on a machine that is not calibrated
+from sorter.drop import Drop, report, whole_fall
+
+
+def fall(times, drops, t0, cams='AB', speed=19000.0, along=True):
+    """A bean falls past the cameras. Returns what the drop test tells about it."""
+    told = []
+    for i in range(times + 20):
+        for cam in 'AB':
+            t = t0 + i / 120 + (0.004 if cam == 'B' else 0)
+            way = 100 + speed * i / 120
+            bean = [((way, 400.0) if along else (400.0, way)) + ([30.0, 10.0, 15.0], 900.0)] if i < times and cam in cams else []
+            seen = drops.picture(cam, t, bean)
+            if seen:
+                told.append(report(seen))
+    return told
+
+
+drops = Drop()
+told = fall(8, drops, 10.0)
+ok('drop test: one bean gives one result, seen in every picture, with its colour and speed', len(told) == 1 and told[0]['good']
+   and all(told[0][cam]['pictures'] == 8 and told[0][cam]['light'] == 30.0 and told[0][cam]['along'] and abs(told[0][cam]['speed'] - 1.8) < 0.1 for cam in 'AB'), told)
+told = fall(8, drops, 20.0, cams='B')
+ok('a camera that does not see it is named', len(told) == 1 and told[0]['A'] is None and not told[0]['good'], told)
+told = fall(8, drops, 30.0, along=False)
+ok('a camera that is turned the wrong way is noticed', len(told) == 1 and told[0]['A']['along'] is False, told)
+ok('a speck in a single picture is no bean', fall(1, drops, 40.0, cams='A') == [])
+ok('a hand that stays in view is no bean either, and the next bean counts again',
+   fall(300, drops, 50.0, speed=1.0) == [] and len(fall(8, drops, 60.0)) == 1)
+one, two = np.zeros((4, 4, 3), np.uint8), np.zeros((4, 4, 3), np.uint8)
+one[0], two[3] = 90, 120
+ok('the whole fall is in one picture, and the pictures stay as they were', whole_fall([one, two])[:, 0, 0].tolist() == [90, 0, 0, 120] and not one[3].any())
+
+# ---- smaller pictures: the same beans in the same places
+largest = np.full((HEIGHT // 2, WIDTH // 2, 3), 9, np.uint8)
+places = [(200, 120, 0), (400, 300, 40), (620, 200, 90)]
+for x, y, turned in places:
+    cv2.ellipse(largest, (x, y), (29, 20), turned, 0, 360, (110, 80, 60), -1)
+told = {}
+for size in SIZES:
+    small = Finder(size)
+    small.learn([np.full((size[1], size[0], 3), 9, np.uint8)] * 3)
+    picture = cv2.resize(largest, size, interpolation=cv2.INTER_AREA)
+    told[size] = sorted(small(picture))
+    ok(f'{size[0]} x {size[1]}: every bean in its place, with its colour and size', len(told[size]) == 3 and all(
+        abs(bean[0] - 2 * x) < 3 and abs(bean[1] - 2 * y) < 3 and np.abs(np.subtract(bean[2], told[size][0][2])).max() < 1
+        and abs(bean[3] / (np.pi * 29 * 20) - 1) < 0.25 for bean, (x, y, _) in zip(told[size], places)), told[size])
+    photo = cut(picture, *told[size][0][:2])
+    ok('its photo is always as large, with the bean in the middle', photo.shape == (64, 64, 3) and photo[32, 32, 0] > 90 and photo[2, 2, 0] < 20)
 ok.end()

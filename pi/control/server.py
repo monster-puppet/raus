@@ -16,7 +16,7 @@ from where import ADMIN, PAGE_FOLDER, PORT
 
 from .control import WHY
 
-JOBS = ('sort', 'calibrate', 'colour', 'teach', 'trays', 'check')
+JOBS = ('sort', 'calibrate', 'colour', 'teach', 'trays', 'check', 'drop')
 WISHES = ('stop', 'answer', 'settings', 'trays', 'profile', 'setup', 'power', 'prefs', 'screen', 'net', 'taught', 'choose', 'pretend',
           'collected', 'checked', 'test', 'used')
 LONGEST_WISH = 4000                    # bytes
@@ -111,6 +111,9 @@ class Page(BaseHTTPRequestHandler):
             return self.lesson()
         if path.startswith('/teach/'):
             return self.lesson_photo(path[7:])
+        if path.startswith('/drop/'):                      # /drop/3A: what camera A saw of bean 3
+            photo = next((photos.get(path[-1]) for told, photos in control.drops if str(told['n']) == path[6:-1]), None)
+            return self.out(photo, 'image/jpeg') if photo else self.out(dict(error='no photo'), code=404)
         if path == '/inter.woff2':
             return self.out(read_file(PAGE_FOLDER, 'inter.woff2'), 'font/woff2')
         if path in ('/wall_bright.jpg', '/wall_dark.jpg'):

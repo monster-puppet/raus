@@ -12,6 +12,7 @@ import system
 from sorter import calibrate
 from sorter.beans import OWN, Profiles
 from sorter.core import Stopped, load, save, write_json
+from sorter.vision import SIZES
 from where import HERE, data_folder, version
 
 from . import jobs
@@ -83,13 +84,15 @@ class Control:
         self.sending = 0                       # so many downloads of collected data are under way
         self.eye = Eye(self)
         self.lock = threading.Lock()
-        self.prefs = dict(standby=10, collect=False, logo='raus')  # small things about the machine that have nothing to do with sorting
+        self.prefs = dict(standby=10, collect=False, logo='raus', size=SIZES[0][0])  # small things about the machine that have nothing to do with sorting
         self.collected = Collected(os.path.join(self.folder, 'collected'))     # data for working on the machine, if prefs['collect']
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
         self.tray = [36.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
         self.light = False                     # the light, as the page Test wants it
         self.pumping = False                   # the compressor runs for the page Test
         self.shake = dict(on=[False, False], hz=36.0, power=0.5)     # the trays, as the page Test wants them
+        self.drops = []                        # the beans of the drop test: (what was seen, its photo from each camera)
+        self.drop_stays = False                # something lies in front of a camera during the drop test
         self.tests = None                      # what the page Test still wants to try. None: that job takes nothing more
         self.testing = threading.Lock()
         self.leaving = None                    # 'off' or 'restart' while the Pi is being switched off
@@ -124,6 +127,8 @@ class Control:
             self.prefs['collect'] = self.prefs['collect'] is True
             if self.prefs['logo'] not in LOGOS:
                 self.prefs['logo'] = LOGOS[0]
+            if self.prefs['size'] not in dict(SIZES):
+                self.prefs['size'] = SIZES[0][0]
         except (OSError, ValueError, AttributeError):
             pass
         try:
@@ -211,6 +216,8 @@ class Control:
                 self.used.add(batch_id)
 
             self.clear()
+            if job == 'drop':
+                self.drops, self.drop_stays = [], False
             self.stop_wanted = False
             self.job = job
             self.state = 'starting'
@@ -352,6 +359,11 @@ class Control:
             self.prefs['collect'] = wish['collect'] is True
         if wish.get('logo') in LOGOS:
             self.prefs['logo'] = wish['logo']
+        size = wish.get('size')
+        if type(size) is int and size in dict(SIZES) and size != self.prefs['size']:
+            self.prefs['size'] = size
+            if not self.busy():
+                self.eye.close()                           # who looks gets the new size in a moment. A job keeps the size it began with
         write_json(os.path.join(self.folder, 'prefs.json'), self.prefs)
 
     def history(self):
@@ -501,12 +513,13 @@ class Control:
 
     # ---- what a job uses
     def make_machine(self, cal):
+        size = self.prefs['size'], dict(SIZES)[self.prefs['size']]
         if self.virtual:
             from sorter.pretend import Pretend
             Pretend.roast = self.roast
-            return Pretend(cal)
+            return Pretend(cal, size=size)
         from sorter.machine import Machine
-        return Machine(cal)
+        return Machine(cal, size=size)
 
     def make_pico(self):
         """The machine without its cameras."""
@@ -559,6 +572,8 @@ class Control:
             countdown=max(1, math.ceil(countdown_end - time.time())) if countdown_end and self.busy() else None,
             resting=time.time() < self.resting_until, tray=self.tray, light=self.light, pumping=self.pumping, shake=self.shake, set={'pressure': cal['pressure']}, limits=LIMITS,
             cams=bool(getattr(seeing, 'last', None)), eye=self.eye.error, how=seeing.how() if hasattr(seeing, 'how') else {})
+        if self.drops or self.job == 'drop':
+            state['drop'] = dict(stays=self.drop_stays, beans=[told for told, _ in self.drops])
         sorter = self.sorter
         if sorter:
             stats = sorter.stats
@@ -583,6 +598,8 @@ class Control:
             return None
         picture, beans = look
         picture = cv2.cvtColor(picture, cv2.COLOR_RGB2BGR)
+        if picture.shape[1] < SIZES[-1][0]:                # the rings are thin and smooth on every size
+            picture = cv2.resize(picture, SIZES[-1], interpolation=cv2.INTER_LINEAR)
         for x, y, _, size in beans:
             radius = int(max(8, (size / 3.14) ** 0.5 + 5))
             cv2.circle(picture, (int(x / 2), int(y / 2)), radius, (120, 220, 120), 1, cv2.LINE_AA)

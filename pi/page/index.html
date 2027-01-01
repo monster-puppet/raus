@@ -24,6 +24,7 @@
   <link rel="modulepreload" href="/page/cameras.js">
   <link rel="modulepreload" href="/page/connect.js">
   <link rel="modulepreload" href="/page/dom.js">
+  <link rel="modulepreload" href="/page/drop.js">
   <link rel="modulepreload" href="/page/history.js">
   <link rel="modulepreload" href="/page/keyboard.js">
   <link rel="modulepreload" href="/page/machine.js">
@@ -252,6 +253,9 @@
             </div>
             <div id="trays"></div>
           </div>
+          <h2 style="margin-top:30px">Camera resolution</h2>
+          <p class="dim gap">Small pictures are faster, large ones show more.</p>
+          <div class="opt" id="size" role="radiogroup" aria-label="Camera resolution"></div>
         </div>
         <div class="sub" id="m_test">
           <div class="parts">
@@ -305,6 +309,20 @@
                 <button class="b" id="tshow">Preview</button>
               </div>
               </div>
+            </div>
+          </div>
+          <div class="card" id="dcard">
+            <div class="onoff">
+              <h2>Drop test</h2>
+              <button class="b" id="dgo">Start</button>
+            </div>
+            <div id="dshow" hidden>
+              <p id="dsay" role="status"></p>
+              <div class="cams" id="dpics">
+                <figure><div><svg class="i"><use href="#cam"/></svg><img id="dA" alt="The fall, camera A" hidden></div><figcaption id="dtA"></figcaption></figure>
+                <figure><div><svg class="i"><use href="#cam"/></svg><img id="dB" alt="The fall, camera B" hidden></div><figcaption id="dtB"></figcaption></figure>
+              </div>
+              <div class="drops" id="dlist"></div>
             </div>
           </div>
           <div id="tcams" style="margin-top:18px" hidden>

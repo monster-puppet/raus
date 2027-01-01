@@ -51,15 +51,16 @@ class RaspberryPi:
 
     def now(self):
         """How the Pi is connected at the moment."""
-        connected = dict(ssid=None, wired=False, addresses=self.addresses())
+        connected = dict(ssid=None, signal=None, wired=False, addresses=self.addresses())
         for line in self.run('-t', '-f', 'TYPE,STATE,CONNECTION', 'device').splitlines():
             device = fields(line)
             if device[0] == 'ethernet' and device[1] == 'connected':
                 connected['wired'] = True
-        for line in self.run('-t', '-f', 'ACTIVE,SSID', 'device', 'wifi', 'list', '--rescan', 'no', must=False).splitlines():
+        for line in self.run('-t', '-f', 'ACTIVE,SSID,SIGNAL', 'device', 'wifi', 'list', '--rescan', 'no', must=False).splitlines():
             network = fields(line)
             if network[0] == 'yes':
                 connected['ssid'] = network[1]
+                connected['signal'] = int(network[2] or 0) if len(network) > 2 else None      # 0 to 100
         return connected
 
     def addresses(self):
@@ -148,7 +149,7 @@ class PretendPi:
         self.log = []
 
     def now(self):
-        return dict(ssid=self.ssid, wired=False, addresses=['192.168.1.50'] if self.ssid else [])
+        return dict(ssid=self.ssid, signal=next((signal for name, signal, _ in self.AROUND if name == self.ssid), None), wired=False, addresses=['192.168.1.50'] if self.ssid else [])
 
     def scan(self):
         time.sleep(0.8)
