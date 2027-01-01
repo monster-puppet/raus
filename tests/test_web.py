@@ -116,6 +116,8 @@ class Camera:
 
     def configure(self, settings):
         self.size = settings['main']['size']
+        self.now = dict(settings['controls'])
+        self.chip = settings['sensor']['output_size']
 
     def set_controls(self, settings):
         self.now = {**getattr(self, 'now', {}), **settings}
@@ -605,6 +607,19 @@ ok('nothing but yes or no', control.prefs['exact'] is False)
 ask('/prefs', dict(exact=True))
 ok('and back to every pixel', control.prefs['exact'] is True)
 
+# ---- the pictures per second
+rate = lambda: [exposures[n].get('FrameRate') for n in (0, 1)]
+chip = lambda: [camera.chip for camera in control.eye.machine.cameras.values()] if control.eye.machine else []
+ok('120 pictures per second are usual', control.prefs['fps'] == 120 and until(lambda: ask('/cam/A')[0] and rate() == [120, 120], 12), rate())
+ask('/prefs', dict(fps=56))
+ok('both cameras take another rate at once, and it is remembered', until(lambda: ask('/cam/A')[0] and rate() == [56, 56], 12) and Control().prefs['fps'] == 56, rate())
+for nonsense in (90, '120', True, None, 0):
+    ask('/prefs', dict(fps=nonsense))
+ok('with 56 the whole chip is read', until(lambda: ask('/cam/A')[0] and chip() == [(2304, 1296)] * 2, 12), chip())
+ok('no other rates', control.prefs['fps'] == 56)
+ask('/prefs', dict(fps=120))
+ok('and back to 120', control.prefs['fps'] == 120)
+
 # ---- the drop test: one bean at a time, on the pretend machine
 was_virtual, control.virtual = control.virtual, True
 ok('the drop test starts', json.loads(ask('/start', dict(job='drop'))[2])['error'] is None)
@@ -641,8 +656,8 @@ ok('runs', until(lambda: json.loads(ask('/state')[2])['state'] == 'running'))
 ask('/stop', {})
 ok('stop over the page', free())
 ok('prefs are kept', json.loads(ask('/prefs', dict(standby=30))[2]) == dict(error=None)
-   and json.loads(ask('/state')[2])['prefs'] == dict(standby=30, collect=True, logo='raus', size=384, exact=True)
-   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=True, logo='raus', size=384, exact=True))
+   and json.loads(ask('/state')[2])['prefs'] == dict(standby=30, collect=True, logo='raus', size=384, exact=True, fps=120)
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=True, logo='raus', size=384, exact=True, fps=120))
 
 # the collected data over the page
 kept = json.loads(ask('/collected')[2])
@@ -669,9 +684,9 @@ ok('a count that cannot be right is refused, and the old one stays',
        dict(batch='data1', kept='10', out=[1, 0]), dict(batch='data1', kept=[1.5, 0], out=[1, 0]), dict(batch='data1', kept=[True, 0], out=[1, 0]),
        dict(batch='nothing', kept=[1, 0], out=[1, 0]), dict(batch='../collected/data1', kept=[1, 0], out=[1, 0]), dict()))
    and read('checked.json')['kept'] == [100, 2])
-ok('collecting can be switched off again', ask('/prefs', dict(collect=False))[0] == 200 and control.prefs == dict(standby=30, collect=False, logo='raus', size=384, exact=True)
+ok('collecting can be switched off again', ask('/prefs', dict(collect=False))[0] == 200 and control.prefs == dict(standby=30, collect=False, logo='raus', size=384, exact=True, fps=120)
    and ask('/prefs', dict(collect='yes'))[0] == 200 and control.prefs['collect'] is False
-   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=False, logo='raus', size=384, exact=True) and Control().prefs == dict(standby=30, collect=False, logo='raus', size=384, exact=True))
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=False, logo='raus', size=384, exact=True, fps=120) and Control().prefs == dict(standby=30, collect=False, logo='raus', size=384, exact=True, fps=120))
 ok('the logo can be chosen, and only one that exists', ask('/prefs', dict(logo='ladn'))[0] == 200 and Control().prefs['logo'] == 'ladn'
    and ask('/prefs', dict(logo='x'))[0] == 200 and control.prefs['logo'] == 'ladn' and ask('/ladn.png')[1]['Content-Type'] == 'image/png'
    and ask('/prefs', dict(logo='raus'))[0] == 200 and control.prefs['logo'] == 'raus')

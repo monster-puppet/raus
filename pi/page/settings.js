@@ -16,8 +16,12 @@ const PSI = 14.504;               // so many psi are one bar
 const LOOKS = { bright: 'Bright', dark: 'Dark', auto: 'Automatic' };
 // minutes until the screen goes dark, and the words for them
 // How fast beans are found, against the slowest choice: measured on the Pi with five beans in the picture.
-const SIZES = [[384, '384 × 216', '3.3× speed'], [576, '576 × 324', '1.8× speed'], [768, '768 × 432', '1× speed']];      // of the camera pictures
-const EXACT = [[true, 'Exact', '1× speed'], [false, 'Fast', '1.2× speed']];      // how the colour of a bean is measured
+// the settings of the cameras: for each choice [value, name, what it brings, a drawing]
+const CAMERAS = {
+  size: [[384, '384 × 216', '3.3× speed'], [576, '576 × 324', '1.8× speed'], [768, '768 × 432', '1× speed']],
+  fps: [[120, '120', '67 % of full width', 'middle'], [56, '56', 'Full picture', 'whole']],      // and the part of the chip that is used
+  exact: [[true, 'Exact', '1× speed'], [false, 'Fast', '1.2× speed']],      // how the colour of a bean is measured
+};
 const STANDBY = [[2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [20, '20 minutes'], [60, '1 hour'], [0, 'Never']];
 // the settings of the machine that have a slider: [name, value in words, step]
 const MACHINE_SLIDERS = {
@@ -100,33 +104,22 @@ export function startSettings() {
     $('stby').append(button);
   }
 
-  for (const [size, words, speed] of SIZES) {
-    const button = make('button', {
-      textContent: words,
-      onclick: () => {
-        touch();
-        showSize(size);
-        post('/prefs', { size });
-      },
-    });
-    button.append(make('small', { textContent: speed }));
-    button.dataset.v = size;
-    button.setAttribute('role', 'radio');
-    $('size').append(button);
-  }
-  for (const [exact, words, speed] of EXACT) {
-    const button = make('button', {
-      textContent: words,
-      onclick: () => {
-        touch();
-        showExact(exact);
-        post('/prefs', { exact });
-      },
-    });
-    button.append(make('small', { textContent: speed }));
-    button.dataset.v = exact;
-    button.setAttribute('role', 'radio');
-    $('exact').append(button);
+  for (const [name, choices] of Object.entries(CAMERAS)) {
+    for (const [value, words, effect, drawing] of choices) {
+      const button = make('button', {
+        textContent: words,
+        onclick: () => {
+          touch();
+          showCamera(name, value);
+          post('/prefs', { [name]: value });
+        },
+      });
+      button.append(make('small', { textContent: effect }));
+      if (drawing) button.prepend(make('i', { className: drawing }));
+      button.dataset.v = value;
+      button.setAttribute('role', 'radio');
+      $(name).append(button);
+    }
   }
 
   startSwitch('coll', async on => {
@@ -174,12 +167,8 @@ function showLogo(name) {
   for (const button of $('logo').children) attribute(button, 'aria-checked', button.dataset.v == name);
 }
 
-function showSize(size) {
-  for (const button of $('size').children) attribute(button, 'aria-checked', button.dataset.v == size);
-}
-
-function showExact(exact) {
-  for (const button of $('exact').children) attribute(button, 'aria-checked', button.dataset.v == String(exact));
+function showCamera(name, value) {
+  for (const button of $(name).children) attribute(button, 'aria-checked', button.dataset.v == String(value));
 }
 
 function showStandby(minutes) {
@@ -271,8 +260,7 @@ export function drawMenu() {
   if (handsOff()) {
     showStandby(m.prefs.standby);
     showLogo(m.prefs.logo);
-    showSize(m.prefs.size);
-    showExact(m.prefs.exact);
+    for (const name in CAMERAS) showCamera(name, m.prefs[name]);
     showSwitch('coll', m.prefs.collect);
     showSwitch('tlight', m.light);
     showShake(m.shake);

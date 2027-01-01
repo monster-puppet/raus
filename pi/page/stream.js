@@ -49,9 +49,9 @@ const INKS = {
 
 // A still picture instead of movement, for people who want it.
 const calm = () => still.matches || tired;
-// On the screen of the Pi itself it moves at 20 pictures per second, and not at all if the cameras fall below their 120:
+// On the screen of the Pi itself it moves at 20 pictures per second, and not at all if a camera gets below 95 % of its own:
 // the sorting needs the Pi more than the drawing does.
-const ENOUGH = 114;
+const ENOUGH = .95;
 const slow = () => location.hostname == 'localhost' && !machine.virtual;
 const next = () => slow() ? setTimeout(() => requestAnimationFrame(step), 40) : requestAnimationFrame(step);   // 40 ms, then the next of the 60 per second
 
@@ -276,7 +276,7 @@ export function startStream() {
 // Called with every answer of the machine: good and pale beans so far, or null for good when no batch runs.
 export function feed(good, pale) {
   const was = running;
-  late = slow() && Object.values(machine.how).some(camera => camera.fps < ENOUGH) ? late + 1 : 0;      // one hiccup is nothing
+  late = slow() && Object.values(machine.how).some(camera => camera.fps < ENOUGH * machine.prefs.fps) ? late + 1 : 0;      // one hiccup is nothing
   tired = was && (tired || late > 1);
   running = good !== null;
   canvas.classList.toggle('on', running);

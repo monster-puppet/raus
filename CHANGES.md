@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.31
+- Settings > Machine > Cameras: the pictures per second. 120 uses the middle of the camera, 56 the full picture
+
 ## 2.7.30
 - The sorting animation also moves on the screen of the machine, at 20 pictures per second. It stands still if the cameras become slower
 - Both trays shake with full strength unless something else is set, also after a calibration

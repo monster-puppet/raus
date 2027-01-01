@@ -5,6 +5,9 @@ import numpy as np
 from .geometry import WIDTH
 
 SIZES = ((384, 216), (576, 324), (768, 432))               # the pictures the owner can choose: small ones are faster. The first is the usual one
+# Pictures per second of each camera, for the owner to choose, and how the chip makes them. The first is the usual one.
+# For 120 the chip only reads its middle: two thirds of the width and of the height.
+FRAME_RATES = {120: (1536, 864), 56: (2304, 1296)}
 MIN_AREA, MAX_AREA = 100, 6000         # pixels of the largest pictures: anything smaller is dust, anything larger is no bean
 NOISE = 14                             # so much brighter than the empty picture, of 255, counts as lit
 

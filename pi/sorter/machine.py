@@ -19,10 +19,8 @@ import numpy as np
 from .core import Stopped
 from .pictures import cut, find
 from .timing import missing
-from .vision import SIZES, Finder
+from .vision import FRAME_RATES, SIZES, Finder
 
-FRAME_RATE = 120                       # pictures per second of each camera. Some camera cables only manage 90
-CHIP_SIZE = (1536, 864)
 CAMERA_SILENT = 3.0                    # seconds without a picture: then the camera does not answer
 STAMP_TO_PICTURE = 0.004               # seconds from the time stamp that a camera gives a picture to the picture itself
 FIRMWARE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'pico', 'app.py')
@@ -170,12 +168,13 @@ class Pico:
 
 
 class Machine:
-    def __init__(self, cal, port=None, size=SIZES[0], exact=True):
+    def __init__(self, cal, port=None, size=SIZES[0], exact=True, rate=120):
         from picamera2 import Picamera2
         from libcamera import controls
         self.pico = Pico(port)
         self.cal = cal
         self.exact = exact             # the colour of a bean from all its pixels, or faster
+        self.rate = rate               # pictures per second of each camera
         self.size = size               # of the pictures that the program looks at. The camera makes them small by itself
         self.cameras = {}
         self.finders = {}
@@ -203,8 +202,8 @@ class Machine:
             camera = Picamera2(number)
             self.cameras[cam] = camera
             camera.configure(camera.create_video_configuration(
-                main=dict(size=self.size, format='RGB888'), sensor=dict(output_size=CHIP_SIZE, bit_depth=10),
-                buffer_count=6, controls=dict(FrameRate=FRAME_RATE)))
+                main=dict(size=self.size, format='RGB888'), sensor=dict(output_size=FRAME_RATES[self.rate], bit_depth=10),
+                buffer_count=6, controls=dict(FrameRate=self.rate)))
             gains = cal['gains'] or (2.0, 2.0)
             camera.set_controls(dict(
                 **self._short_exposure(), AwbEnable=False,
@@ -249,7 +248,7 @@ class Machine:
         """One thread per camera: takes each picture as it comes and finds the beans in it."""
         finder = self.finders[cam]
         before = None                                      # the time of the picture before this one
-        apart = 1 / FRAME_RATE                             # seconds from one picture to the next
+        apart = 1 / self.rate                              # seconds from one picture to the next
         while self._running:
             try:
                 request = self._take(cam, 'capture_request')
@@ -259,7 +258,7 @@ class Machine:
             t = told['SensorTimestamp'] / 1e9 + STAMP_TO_PICTURE
             if before is not None:
                 apart += ((t - before) - apart) * 0.05     # smoothed over about 20 pictures
-                self.skipped[cam] += missing(t - before, 1 / FRAME_RATE)
+                self.skipped[cam] += missing(t - before, 1 / self.rate)
             before = t
             self.taken[cam] = (told, 1 / max(apart, 1e-4))
             picture = cv2.cvtColor(request.make_array('main'), cv2.COLOR_BGR2RGB)

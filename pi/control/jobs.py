@@ -75,7 +75,7 @@ def _collect(control, machine, sorter):
         about = dict(
             batch=control.batch_id, name=control.batch, by=control.by, profile=control.profile_now, version=version(),
             virtual=control.virtual, started=control.started, clock_at_start=sorter.started, calibration=control.cal_now,
-            pictures_per_second=real.FRAME_RATE, picture_size=machine.size, jets_at=core.S_JET,
+            pictures_per_second=machine.rate, picture_size=machine.size, jets_at=core.S_JET,
             sorter=dict(margin=sorter.MARGIN, decide_before=sorter.DECIDE_BEFORE, both_valves_within=sorter.BOTH_VALVES_WITHIN))
         control.collector = collector = Collector(control.collected.path(control.batch_id), about, machine)
         collector.watch(sorter)

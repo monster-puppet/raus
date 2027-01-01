@@ -12,7 +12,7 @@ import system
 from sorter import calibrate
 from sorter.beans import OWN, Profiles
 from sorter.core import Stopped, load, save, write_json
-from sorter.vision import SIZES
+from sorter.vision import FRAME_RATES, SIZES
 from where import HERE, data_folder, version
 
 from . import jobs
@@ -84,7 +84,7 @@ class Control:
         self.sending = 0                       # so many downloads of collected data are under way
         self.eye = Eye(self)
         self.lock = threading.Lock()
-        self.prefs = dict(standby=10, collect=False, logo='raus', size=SIZES[0][0], exact=True)  # small things about the machine that have nothing to do with sorting
+        self.prefs = dict(standby=10, collect=False, logo='raus', size=SIZES[0][0], exact=True, fps=120)  # small things about the machine that have nothing to do with sorting
         self.collected = Collected(os.path.join(self.folder, 'collected'))     # data for working on the machine, if prefs['collect']
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
         self.tray = [36.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
@@ -130,6 +130,8 @@ class Control:
             if self.prefs['size'] not in dict(SIZES):
                 self.prefs['size'] = SIZES[0][0]
             self.prefs['exact'] = self.prefs['exact'] is not False
+            if self.prefs['fps'] not in FRAME_RATES:
+                self.prefs['fps'] = 120
         except (OSError, ValueError, AttributeError):
             pass
         try:
@@ -360,12 +362,15 @@ class Control:
             self.prefs['collect'] = wish['collect'] is True
         if wish.get('logo') in LOGOS:
             self.prefs['logo'] = wish['logo']
-        before = self.prefs['size'], self.prefs['exact']
+        cameras = lambda: [self.prefs[key] for key in ('size', 'exact', 'fps')]
+        before = cameras()
         if type(wish.get('size')) is int and wish['size'] in dict(SIZES):
             self.prefs['size'] = wish['size']
         if type(wish.get('exact')) is bool:
             self.prefs['exact'] = wish['exact']
-        if (self.prefs['size'], self.prefs['exact']) != before and not self.busy():
+        if type(wish.get('fps')) is int and wish['fps'] in FRAME_RATES:
+            self.prefs['fps'] = wish['fps']
+        if cameras() != before and not self.busy():
             self.eye.close()                               # who looks gets it in a moment. A job keeps what it began with
         write_json(os.path.join(self.folder, 'prefs.json'), self.prefs)
 
@@ -520,9 +525,9 @@ class Control:
         if self.virtual:
             from sorter.pretend import Pretend
             Pretend.roast = self.roast
-            return Pretend(cal, size=size)
+            return Pretend(cal, size=size, rate=self.prefs['fps'])
         from sorter.machine import Machine
-        return Machine(cal, size=size, exact=self.prefs['exact'])
+        return Machine(cal, size=size, exact=self.prefs['exact'], rate=self.prefs['fps'])
 
     def make_pico(self):
         """The machine without its cameras."""

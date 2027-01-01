@@ -21,10 +21,12 @@ ROAST = dict(light=((46.0, 12.0, 22.0), (62.0, 10.0, 32.0)),
 class Pretend(Twin):
     roast = 'medium'                   # the control page of the pretend machine can change what is in the hopper
 
-    def __init__(self, cal, seed=4, size=SIZES[-1]):
+    def __init__(self, cal, seed=4, size=SIZES[-1], rate=120):
         super().__init__(seed, beans=900)
         self.cal = cal
         self.size = size
+        self.rate = rate
+        self.picture_every = {cam: every * 120 / rate for cam, every in self.picture_every.items()}
         self.colours = {kind: (np.array(ROAST[self.roast][kind]), self.colours[kind][1]) for kind in (0, 1)}
         self.last = {}
         self.bright = False
@@ -96,7 +98,7 @@ class Pretend(Twin):
 
     def how(self):
         taken = dict(iso=300, exposure_us=8000) if self.bright else dict(iso=800, exposure_us=round(self.cal['exposure_us']))
-        return {cam: dict(taken, fps=120, focus=float(self.cal['focus'])) for cam in self.last}
+        return {cam: dict(taken, fps=self.rate, focus=float(self.cal['focus'])) for cam in self.last}
 
     def snap(self, track):
         """Photos of one bean, like the real machine gives them. They are only drawn when somebody needs them."""

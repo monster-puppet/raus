@@ -3113,6 +3113,25 @@ li.ok i {
   opacity: .75;
 }
 
+#fps button {
+  padding: 14px 8px;
+}
+
+/* How much of the full picture a camera sees: the frame is all of it, the filled part is used */
+.opt i {
+  display: block;
+  width: 64px;
+  height: 36px;
+  margin: 0 auto 8px;
+  border: 2px solid;
+  border-radius: 4px;
+  background: linear-gradient(currentColor,currentColor) center/67% 67% no-repeat;
+}
+
+.opt i.whole {
+  background-size: 100% 100%;
+}
+
 .opt button[aria-checked=true] {
   background: var(--b);
   color: var(--btx);
