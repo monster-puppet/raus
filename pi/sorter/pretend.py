@@ -22,11 +22,9 @@ class Pretend(Twin):
     roast = 'medium'                   # the control page of the pretend machine can change what is in the hopper
 
     def __init__(self, cal, seed=4, size=SIZES[-1], rate=120):
-        super().__init__(seed, beans=900)
+        super().__init__(seed, beans=900, rate=rate)
         self.cal = cal
         self.size = size
-        self.rate = rate
-        self.picture_every = {cam: every * 120 / rate for cam, every in self.picture_every.items()}
         self.colours = {kind: (np.array(ROAST[self.roast][kind]), self.colours[kind][1]) for kind in (0, 1)}
         self.last = {}
         self.bright = False

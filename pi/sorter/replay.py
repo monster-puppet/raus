@@ -13,8 +13,9 @@ from .core import DEFAULT, Sorter
 class Recorded:
     """Stands in for the machine: the clock shows what it showed then, and the puffs are only noted."""
 
-    def __init__(self):
+    def __init__(self, rate=120):
         self.clock = 0.0
+        self.rate = rate               # pictures per second: the sorter has other rules when there are few
         self.puffs = []                # (valve, on, length) of every puff that would have been in time
 
     def now(self):
@@ -71,7 +72,7 @@ def again(folder, change=None, sorter_class=Sorter):
     cal = copy.deepcopy(DEFAULT)
     cal.update(about['calibration'])
     cal.update(change or {})
-    machine = Recorded()
+    machine = Recorded(about.get('pictures_per_second', 120))
     sorter = sorter_class(machine, cal)
     sorter.collect = verdicts = Verdicts()
     for cam, t, now, beans in lines(folder, 'pictures.jsonl'):

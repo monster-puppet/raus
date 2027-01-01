@@ -90,12 +90,13 @@ def view(machine, cal, say, seconds=14.0):
         sorter = Sorter(machine, cal, 'watch')
         done = []
         sorter.on_done = done.append
-        run(machine, sorter, seconds if step else 6.0, sorter.flow)
-        beans = [track for track in done if track.cam.count('B') >= 4]
+        few = sorter.few                               # few pictures of each bean: then more beans
+        run(machine, sorter, (seconds if step else 6.0) * (2 if few else 1), sorter.flow)
+        beans = [track for track in done if track.cam.count('B') >= (3 if few else 4)]
         if len(beans) < 25:
             raise Problem(TOO_FEW_BEANS)
-        cal['g'] = _gravity(beans)
-        residual = _line_up_camera_a(beans, cal, residual)
+        cal['g'] = _gravity(beans, 3 if few else 4)
+        residual = _line_up_camera_a(beans, cal, residual, 2 if few else 3)
     if residual is None:
         raise Problem(TOO_FEW_BEANS)
 
@@ -108,14 +109,14 @@ def view(machine, cal, say, seconds=14.0):
     say(f'Cameras: lined up to {np.median(np.abs(residual)):.1f} mm, lanes at ' + ', '.join(f'{x:.0f}' for x in lanes) + ' mm')
 
 
-def _gravity(beans):
+def _gravity(beans, least):
     """Gravity as camera B sees it: the bend of every flight, the sharper measurements counting more."""
     measured = []
     for track in beans:
         b = np.array(track.cam) == 'B'
         t, s = np.array(track.t)[b], np.array(track.s)[b]
         near = s < S_JET + 25
-        if near.sum() >= 4:
+        if near.sum() >= least:
             curve, error = np.polyfit(t[near] - t[near].mean(), s[near], 2, cov='unscaled')
             measured.append((2 * curve[0], 1 / (4 * error[0, 0])))
     if not measured:
@@ -126,7 +127,7 @@ def _gravity(beans):
     return float((g[sound] * weight[sound]).sum() / weight[sound].sum())
 
 
-def _line_up_camera_a(beans, cal, residual):
+def _line_up_camera_a(beans, cal, residual, least):
     """Camera B alone gives the flight of each bean. Where camera A saw the same bean must lie on it.
 
     Corrects cal['a_s'] and cal['a_z'] and returns how far the looks of camera A are still off, across.
@@ -141,7 +142,7 @@ def _line_up_camera_a(beans, cal, residual):
             if track.s[i] < S_JET - 5:
                 only_b.add('B', track.t[i], track.s[i], track.z[i], None, 0)
         fit = only_b.fit(g)
-        if fit is None or len(only_b.t) < 3:
+        if fit is None or len(only_b.t) < least:
             continue
         for i in np.flatnonzero(~b):
             if abs(track.t[i] - fit.t0) < 0.045:
@@ -168,6 +169,8 @@ def timing(machine, cal, say, need=70):
     """Shoots at single beans, a bit too early and a bit too late on purpose, and watches what happens."""
     sorter = Sorter(machine, cal, 'watch')
     sorter.lead = 0.012
+    if sorter.few:
+        need *= 2                                      # every shot is seen less often: so more of them
     shots = [0] * 4                                    # how many test shots each valve has had
     offsets = np.linspace(-0.012, 0.012, 9)
     tried = 0
@@ -186,7 +189,7 @@ def timing(machine, cal, say, need=70):
         tried += 4
 
     sorter.test = test
-    for _ in range(12):
+    for _ in range(36 if sorter.few else 12):
         run(machine, sorter, 5.0, sorter.flow)
         if min(shots) >= need:
             break

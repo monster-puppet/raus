@@ -69,6 +69,8 @@ class Sorter:
     MARGIN = 0.004                     # the command must reach the Pico this long before it is needed
     DECIDE_BEFORE = 0.010              # seconds: when so little time is left, decide with what there is
     BOTH_VALVES_WITHIN = 5             # mm: a bean so close to the middle between two lanes gets both valves
+    FEW_PICTURES = dict(first=2, enough=4, longer=0.003)      # with 56 pictures per second: decide with fewer looks,
+    #                                    and blow a little longer because the moment is less exact
     COMPARE_FIRST = 150                # so many beans at the start are kept, to compare them with the bean profile
 
     def __init__(self, hardware, cal, mode='sort'):
@@ -80,6 +82,10 @@ class Sorter:
         self.arrivals = []             # when the last beans reached the jets: shows how many come per second
         self.first_colours = []        # see COMPARE_FIRST
         self.shots = []                # (track, its shot) of every bean that was shot at and has left the picture
+        self.few = getattr(hardware, 'rate', 120) < 100    # the cameras see every bean only a few times
+        rules = self.FEW_PICTURES if self.few else dict(first=3, enough=5, longer=0.0)
+        self.first, self.enough = rules['first'], rules['enough']
+        self.puff = cal['puff'] + rules['longer']
         self.test = None               # calibration: test(track, fit) is called for every bean instead of sorting it
         self.on_done = None            # called with every bean that has left the picture
         self.on_reject = None          # called with every bean that was blown out
@@ -98,7 +104,7 @@ class Sorter:
         if self.collect:
             self.collect.picture(cam, t, now, beans)
         for track in self.tracker.tracks:
-            if track.decided or len(track.t) < 3:
+            if track.decided or len(track.t) < self.first:
                 continue
             fit = track.fit(g)
             if fit is None:
@@ -106,10 +112,10 @@ class Sorter:
             arrival = fit.arrival(g)
             if arrival is None:
                 continue
-            time_left = arrival - max(self.cal['latency']) - self.cal['puff'] / 2 - self.MARGIN - self.lead - now
+            time_left = arrival - max(self.cal['latency']) - self.puff / 2 - self.MARGIN - self.lead - now
             if self.mode == 'watch' and not self.test:
                 continue
-            seen_enough = 'A' in track.cam and 'B' in track.cam and len(track.t) >= 5
+            seen_enough = 'A' in track.cam and 'B' in track.cam and len(track.t) >= self.enough
             if seen_enough or time_left < self.DECIDE_BEFORE:
                 track.decided = True
                 self.arrivals.append(arrival)
@@ -180,7 +186,7 @@ class Sorter:
         if arrival is None:
             return False
         z = fit.at(arrival, g)[1]
-        puff = puff or self.cal['puff']
+        puff = puff or self.puff
         valves = self.valves_for(z)
         if not (extra == 0.0 and self.mode == 'sort'):
             valves = valves[:1]

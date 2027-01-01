@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.32
+- 56 pictures per second can be calibrated and sorts better: the two cameras take turns, the machine decides with fewer pictures of each bean and blows a little longer. 120 stays as it was. Calibrate again after changing it
+
 ## 2.7.31
 - Settings > Machine > Cameras: the pictures per second. 120 uses the middle of the camera, 56 the full picture
 

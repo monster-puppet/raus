@@ -16,9 +16,9 @@ STEP = 0.00025                         # seconds between two moments of the simu
 
 
 class Twin:
-    def __init__(self, seed=0, dead=(), leak=0.0, clump=0.04, beans=1e9):
+    def __init__(self, seed=0, dead=(), leak=0.0, clump=0.04, beans=1e9, rate=120):
         """dead: valves that do not open. leak: bar lost through a bad hose. clump: how often two beans
-        come together. beans: how many are in the hopper."""
+        come together. beans: how many are in the hopper. rate: pictures per second of each camera."""
         self.rng = rng = np.random.default_rng(seed)
         self.clock = 0.0
 
@@ -35,7 +35,12 @@ class Twin:
         self.cameras = {'A': camera(1), 'B': camera(-1)}
         self.next_picture = {'A': 0.001, 'B': 0.0052}
         self.picture_every = {'A': 1 / 120.1, 'B': 1 / 119.9}
+        self.rate = rate
         self.picture_delay = 0.012     # from the picture to the program
+        if rate < 100:                 # the cameras take turns, and the full picture takes longer to arrive: measured on the machine
+            self.picture_every = {'A': 1 / rate, 'B': 1 / rate}
+            self.next_picture = {'A': 0.001, 'B': 0.001 + 0.5 / rate}
+            self.picture_delay = 0.0195
         self.pixel_noise = 0.9
         self.missed = 0.01             # how often a camera does not see a bean
 

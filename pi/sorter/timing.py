@@ -13,6 +13,21 @@ def missing(gap, every):
     return max(0, int(gap / every + 0.5) - 1)
 
 
+TURN_EVERY = 36                        # pictures between two corrections: a camera follows only about 9 pictures later
+
+
+def turn(after, every):
+    """Two cameras take turns: how long the next pictures of the second one must last. All in microseconds.
+
+    `after` is how long after a picture of the first camera its own one came, `every` how long a picture of the first
+    lasts. A little too late: shorter pictures, but the chip can hardly do that. Otherwise longer ones, until it fits.
+    """
+    late = (after - every / 2) % every
+    if late > 1500:
+        late -= every
+    return every + max(-45, round(-0.7 * late / TURN_EVERY))
+
+
 class Times:
     """Many times, kept as counts: a long batch needs no more room than a short one."""
 

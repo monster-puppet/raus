@@ -18,9 +18,10 @@ import numpy as np
 
 from .core import Stopped
 from .pictures import cut, find
-from .timing import missing
+from .timing import TURN_EVERY, missing, turn
 from .vision import FRAME_RATES, SIZES, Finder
 
+SLOW_TURN = 17900                      # microseconds from picture to picture when the cameras take turns (56 per second)
 CAMERA_SILENT = 3.0                    # seconds without a picture: then the camera does not answer
 STAMP_TO_PICTURE = 0.004               # seconds from the time stamp that a camera gives a picture to the picture itself
 FIRMWARE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'pico', 'app.py')
@@ -175,6 +176,7 @@ class Machine:
         self.cal = cal
         self.exact = exact             # the colour of a bean from all its pixels, or faster
         self.rate = rate               # pictures per second of each camera
+        self.newest_a = None           # when camera A took its newest picture
         self.size = size               # of the pictures that the program looks at. The camera makes them small by itself
         self.cameras = {}
         self.finders = {}
@@ -213,6 +215,8 @@ class Machine:
             except Exception as error:
                 raise RuntimeError(self._no_answer(cam)) from error
             self.finders[cam] = Finder(self.size, self.exact)
+            if self.rate < 100:
+                camera.set_controls(dict(FrameDurationLimits=(SLOW_TURN, SLOW_TURN)))
         self.pico.tell('L 1')                              # light on
         time.sleep(1.0)
         for cam, camera in self.cameras.items():           # nothing falls yet: this is what the empty machine looks like
@@ -247,6 +251,7 @@ class Machine:
     def _watch(self, cam):
         """One thread per camera: takes each picture as it comes and finds the beans in it."""
         finder = self.finders[cam]
+        lasts, count = SLOW_TURN, 0
         before = None                                      # the time of the picture before this one
         apart = 1 / self.rate                              # seconds from one picture to the next
         while self._running:
@@ -261,6 +266,14 @@ class Machine:
                 self.skipped[cam] += missing(t - before, 1 / self.rate)
             before = t
             self.taken[cam] = (told, 1 / max(apart, 1e-4))
+            count += 1
+            if cam == 'A':
+                self.newest_a = t
+            elif self.rate < 100 and self.newest_a and count % TURN_EVERY == 0:
+                new = turn((t - self.newest_a) * 1e6, SLOW_TURN)
+                if new != lasts:
+                    self.cameras[cam].set_controls(dict(FrameDurationLimits=(new, new)))
+                    lasts = new
             picture = cv2.cvtColor(request.make_array('main'), cv2.COLOR_BGR2RGB)
             request.release()
             beans = [] if self.bright else finder(picture)

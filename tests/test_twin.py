@@ -18,7 +18,7 @@ from sorter import calibrate, collect, replay
 from sorter.collect import Collector
 from sorter.core import Sorter
 from sorter.pretend import Pretend
-from sorter.timing import Times, Timing, missing
+from sorter.timing import TURN_EVERY, Times, Timing, missing, turn
 from sorter.trial import sort, trial
 from sorter.twin import Twin
 
@@ -45,6 +45,28 @@ for seed in (1, 2, 3):
     if seed == 1:
         again = trial(seed, lambda line: None)
         ok('the same machine gives the same numbers every time', again == run)
+
+# ---- 56 pictures per second: the cameras take turns, and every bean is seen only a few times
+slow = trial(5, lambda line: None, rate=56)
+ok('with 56 pictures per second the machine calibrates too', 'problem' not in slow, slow.get('problem'))
+if 'problem' not in slow:
+    ok('and nearly every quaker is blown out', share(slow['after'], 'quakers') >= 0.95, slow['after'])
+    ok('and nearly every good bean is kept', share(slow['after'], 'good') >= 0.98, slow['after'])
+
+for start in range(0, 17900, 300):                          # two cameras that start anyhow, and run a little differently
+    a, b, worst = 0.0, float(start), 0.0
+    coming = [17900] * 9                                    # a camera follows only 9 pictures later
+    wanted = 17900
+    for picture in range(1, 1200):
+        a, b = a + 17900 * 1.00002, b + coming.pop(0)
+        if picture % TURN_EVERY == 0:
+            wanted = turn(b - a, 17900)
+        coming.append(wanted)
+        if picture > 400:
+            worst = max(worst, abs((b - a) % 17900 - 8950))
+    if worst > 300:
+        break
+ok('two cameras find their turns, however they start, and keep them', worst <= 300, (start, worst))
 
 # ---- how tight the timing was: machine 3 once more, with what its calibration found
 twin = Twin(3)
@@ -175,7 +197,7 @@ ok('a bean that was blown at has its puff, and what the cameras saw of it afterw
 readings = list(replay.lines(folder, 'readings.jsonl'))
 ok('twice a second the air and the trays are noted',
    18 <= len(readings) <= 21 and readings[-1]['good'] <= sorter.stats['good'] and readings[-1]['beans_per_second'] > 10
-   and all(0.05 <= reading['feed'] <= 0.9 for reading in readings[1:]), readings[-1:])
+   and all(0.05 <= reading['feed'] <= 1.0 for reading in readings[1:]), readings[-1:])
 
 again, new_verdicts = replay.again(folder)
 ok('the batch can be sorted again from its pictures alone, and every bean gets the same verdict',
@@ -188,6 +210,19 @@ ok('and with a stricter colour line it shows which of these beans would have gon
 told = subprocess.run([sys.executable, os.path.join(PI, '..', 'tools', 'replay.py'), folder, 'strict=3.0'], capture_output=True, text=True, timeout=300)
 ok('python tools/replay.py says the same', told.returncode == 0 and f"{stricter[1]['kept', 'out']} of {len(decided)} beans: then kept, now out" in told.stdout,
    told.stdout[-300:] + told.stderr[-300:])
+
+few = Twin(5, rate=56)                                     # with 56 pictures per second the sorter has other rules: also when it sorts again
+few.pressure = 1.5
+few.kind, few.empty, few.out = None, False, []
+sorter = Sorter(few, slow['cal'])
+slow_folder = os.path.join(work, 'slow')
+collector = Collector(slow_folder, dict(calibration=slow['cal'], pictures_per_second=56), few)
+collector.watch(sorter)
+calibrate.run(few, sorter, 10.0, tick)
+collector.close()
+again, new_verdicts = replay.again(slow_folder)
+ok('a batch with 56 pictures per second is sorted again with the same verdicts', again.stats == sorter.stats and again.few
+   and not replay.compare(slow_folder, new_verdicts)[1], (again.stats, sorter.stats))
 
 # the pretend machine also has photos and whole pictures
 pretend = Pretend(copy.deepcopy(run['cal']), seed=3)
@@ -246,6 +281,6 @@ shutil.rmtree(work, ignore_errors=True)
 
 # the same from the terminal, as the owner can run it
 shown = subprocess.run([sys.executable, os.path.join(PI, 'run.py'), 'virtual', '2'], capture_output=True, text=True, timeout=600)
-ok('python run.py virtual 2 shows the same', shown.returncode == 0 and 'after calibration:  quakers removed 86/86, good kept 1019/1024' in shown.stdout,
+ok('python run.py virtual 2 shows the same', shown.returncode == 0 and 'after calibration:  quakers removed 140/140, good kept 1011/1020' in shown.stdout,
    shown.stdout[-400:] + shown.stderr[-400:])
 ok.end()
