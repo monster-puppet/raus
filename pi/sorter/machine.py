@@ -170,11 +170,12 @@ class Pico:
 
 
 class Machine:
-    def __init__(self, cal, port=None, size=SIZES[0]):
+    def __init__(self, cal, port=None, size=SIZES[0], exact=True):
         from picamera2 import Picamera2
         from libcamera import controls
         self.pico = Pico(port)
         self.cal = cal
+        self.exact = exact             # the colour of a bean from all its pixels, or faster
         self.size = size               # of the pictures that the program looks at. The camera makes them small by itself
         self.cameras = {}
         self.finders = {}
@@ -212,7 +213,7 @@ class Machine:
                 camera.start()
             except Exception as error:
                 raise RuntimeError(self._no_answer(cam)) from error
-            self.finders[cam] = Finder(self.size)
+            self.finders[cam] = Finder(self.size, self.exact)
         self.pico.tell('L 1')                              # light on
         time.sleep(1.0)
         for cam, camera in self.cameras.items():           # nothing falls yet: this is what the empty machine looks like

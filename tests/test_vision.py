@@ -176,4 +176,24 @@ for size in SIZES:
         and abs(bean[3] / (np.pi * 29 * 20) - 1) < 0.25 for bean, (x, y, _) in zip(told[size], places)), told[size])
     photo = cut(picture, *told[size][0][:2])
     ok('its photo is always as large, with the bean in the middle', photo.shape == (64, 64, 3) and photo[32, 32, 0] > 90 and photo[2, 2, 0] < 20)
+
+# ---- the colour: exactly the middle of the inner pixels, or nearly, and faster
+rng = np.random.default_rng(3)
+spotted = np.full((216, 384, 3), 9, np.uint8)
+bean = np.zeros((216, 384), np.uint8)
+cv2.ellipse(bean, (200, 100), (17, 12), 30, 0, 360, 1, -1)
+spotted[bean > 0] = np.clip(rng.normal((110, 80, 60), 12, (int(bean.sum()), 3)), 30, 255)
+answers = {}
+for exact in (True, False):
+    small = Finder(SIZES[0], exact)
+    small.learn([np.full((216, 384, 3), 9, np.uint8)] * 3)
+    answers[exact] = small(spotted)[0]
+    if exact:
+        shape = cv2.erode((spotted.max(2) > 9 + NOISE).astype(np.uint8), np.ones((3, 3), np.uint8))      # the finder takes off one pixel
+        core = cv2.erode(shape, np.ones((3, 3), np.uint8), iterations=round(4 / small.scale))
+        rgb = np.median(spotted[core > 0], 0).astype(np.uint8)
+        lab = cv2.cvtColor(rgb[None, None], cv2.COLOR_RGB2LAB)[0, 0].astype(float)
+        ok('exact: the median of every inner pixel', np.allclose(answers[True][2], [lab[0] / 2.55, lab[1] - 128, lab[2] - 128]), (answers[True], lab))
+ok('fast: the same bean in the same place, with nearly the same colour', answers[True][:2] == answers[False][:2] and answers[True][3] == answers[False][3]
+   and np.linalg.norm(np.subtract(answers[True][2], answers[False][2])) < 5, answers)
 ok.end()

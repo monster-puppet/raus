@@ -84,7 +84,7 @@ class Control:
         self.sending = 0                       # so many downloads of collected data are under way
         self.eye = Eye(self)
         self.lock = threading.Lock()
-        self.prefs = dict(standby=10, collect=False, logo='raus', size=SIZES[0][0])  # small things about the machine that have nothing to do with sorting
+        self.prefs = dict(standby=10, collect=False, logo='raus', size=SIZES[0][0], exact=True)  # small things about the machine that have nothing to do with sorting
         self.collected = Collected(os.path.join(self.folder, 'collected'))     # data for working on the machine, if prefs['collect']
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
         self.tray = [36.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
@@ -129,6 +129,7 @@ class Control:
                 self.prefs['logo'] = LOGOS[0]
             if self.prefs['size'] not in dict(SIZES):
                 self.prefs['size'] = SIZES[0][0]
+            self.prefs['exact'] = self.prefs['exact'] is not False
         except (OSError, ValueError, AttributeError):
             pass
         try:
@@ -359,11 +360,13 @@ class Control:
             self.prefs['collect'] = wish['collect'] is True
         if wish.get('logo') in LOGOS:
             self.prefs['logo'] = wish['logo']
-        size = wish.get('size')
-        if type(size) is int and size in dict(SIZES) and size != self.prefs['size']:
-            self.prefs['size'] = size
-            if not self.busy():
-                self.eye.close()                           # who looks gets the new size in a moment. A job keeps the size it began with
+        before = self.prefs['size'], self.prefs['exact']
+        if type(wish.get('size')) is int and wish['size'] in dict(SIZES):
+            self.prefs['size'] = wish['size']
+        if type(wish.get('exact')) is bool:
+            self.prefs['exact'] = wish['exact']
+        if (self.prefs['size'], self.prefs['exact']) != before and not self.busy():
+            self.eye.close()                               # who looks gets it in a moment. A job keeps what it began with
         write_json(os.path.join(self.folder, 'prefs.json'), self.prefs)
 
     def history(self):
@@ -519,7 +522,7 @@ class Control:
             Pretend.roast = self.roast
             return Pretend(cal, size=size)
         from sorter.machine import Machine
-        return Machine(cal, size=size)
+        return Machine(cal, size=size, exact=self.prefs['exact'])
 
     def make_pico(self):
         """The machine without its cameras."""

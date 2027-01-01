@@ -18,7 +18,8 @@ class Finder:
     of the largest pictures: so nobody else has to know how large the pictures are.
     """
 
-    def __init__(self, size=SIZES[-1]):
+    def __init__(self, size=SIZES[-1], exact=True):
+        self.exact = exact                                 # the colour from every pixel of a bean, or only from some
         self.scale = WIDTH / size[0]                       # full pixels for each pixel of the picture
         self._share = (2 / self.scale) ** 2                # so many pixels are left of one pixel of the largest pictures
         self.background = None
@@ -82,11 +83,21 @@ class Finder:
         return left - left % 2, top - top % 2, width + left % 2, height + top % 2
 
     def _colour(self, pixels, shape):
-        """L, a, b of a bean: the middle of its inner pixels. The rim is left out when enough remains."""
+        """L, a, b of a bean: the middle of its inner pixels. The rim is left out when enough remains.
+
+        This is most of the work on a picture with many beans. When it does not have to be exact, only every
+        second pixel in both directions of a large bean is looked at: faster, but the colour is a little off.
+        """
         core = cv2.erode(shape, self._kernel, iterations=round(4 / self.scale))
-        if cv2.countNonZero(core) <= 30 * self._share:
-            core = shape
-        rgb = np.median(pixels[core > 0], 0).astype(np.uint8)
+        count = cv2.countNonZero(core)
+        if count <= 30 * self._share:
+            core, count = shape, cv2.countNonZero(shape)
+        if count >= 100 and not self.exact:
+            pixels, core = pixels[::2, ::2], core[::2, ::2]
+        inner = pixels[core > 0]
+        low, high = (len(inner) - 1) // 2, len(inner) // 2
+        inner.partition((low, high), 0)                    # much faster than np.median, with the same result
+        rgb = ((inner[low].astype(np.uint16) + inner[high]) // 2).astype(np.uint8)
         lab = cv2.cvtColor(rgb[None, None], cv2.COLOR_RGB2LAB)[0, 0].astype(float)
         return [lab[0] / 2.55, lab[1] - 128, lab[2] - 128]
 

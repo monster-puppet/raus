@@ -15,7 +15,9 @@ const { applyLogo, applyLook, systemDark } = window;       // from look.js
 const PSI = 14.504;               // so many psi are one bar
 const LOOKS = { bright: 'Bright', dark: 'Dark', auto: 'Automatic' };
 // minutes until the screen goes dark, and the words for them
-const SIZES = [[384, '384 × 216'], [576, '576 × 324'], [768, '768 × 432']];      // of the camera pictures
+// How fast beans are found, against the slowest choice: measured on the Pi with five beans in the picture.
+const SIZES = [[384, '384 × 216', '3.3× speed'], [576, '576 × 324', '1.8× speed'], [768, '768 × 432', '1× speed']];      // of the camera pictures
+const EXACT = [[true, 'Exact', '1× speed'], [false, 'Fast', '1.2× speed']];      // how the colour of a bean is measured
 const STANDBY = [[2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [20, '20 minutes'], [60, '1 hour'], [0, 'Never']];
 // the settings of the machine that have a slider: [name, value in words, step]
 const MACHINE_SLIDERS = {
@@ -98,7 +100,7 @@ export function startSettings() {
     $('stby').append(button);
   }
 
-  for (const [size, words] of SIZES) {
+  for (const [size, words, speed] of SIZES) {
     const button = make('button', {
       textContent: words,
       onclick: () => {
@@ -107,9 +109,24 @@ export function startSettings() {
         post('/prefs', { size });
       },
     });
+    button.append(make('small', { textContent: speed }));
     button.dataset.v = size;
     button.setAttribute('role', 'radio');
     $('size').append(button);
+  }
+  for (const [exact, words, speed] of EXACT) {
+    const button = make('button', {
+      textContent: words,
+      onclick: () => {
+        touch();
+        showExact(exact);
+        post('/prefs', { exact });
+      },
+    });
+    button.append(make('small', { textContent: speed }));
+    button.dataset.v = exact;
+    button.setAttribute('role', 'radio');
+    $('exact').append(button);
   }
 
   startSwitch('coll', async on => {
@@ -159,6 +176,10 @@ function showLogo(name) {
 
 function showSize(size) {
   for (const button of $('size').children) attribute(button, 'aria-checked', button.dataset.v == size);
+}
+
+function showExact(exact) {
+  for (const button of $('exact').children) attribute(button, 'aria-checked', button.dataset.v == String(exact));
 }
 
 function showStandby(minutes) {
@@ -251,6 +272,7 @@ export function drawMenu() {
     showStandby(m.prefs.standby);
     showLogo(m.prefs.logo);
     showSize(m.prefs.size);
+    showExact(m.prefs.exact);
     showSwitch('coll', m.prefs.collect);
     showSwitch('tlight', m.light);
     showShake(m.shake);

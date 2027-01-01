@@ -594,6 +594,17 @@ ok('no other sizes', control.prefs['size'] == 768)
 ask('/prefs', dict(size=384))
 ok('and back', control.prefs['size'] == 384)
 
+# ---- the colour from every pixel, or faster
+exact = lambda: [finder.exact for finder in control.eye.machine.finders.values()] if control.eye.machine else []
+ok('every pixel is the usual way', control.prefs['exact'] is True and until(lambda: ask('/cam/A')[0] and exact() == [True, True], 12))
+ask('/prefs', dict(exact=False))
+ok('the faster way is taken at once, and remembered', until(lambda: ask('/cam/A')[0] and exact() == [False, False], 12) and Control().prefs['exact'] is False)
+for nonsense in (0, 1, 'true', None):
+    ask('/prefs', dict(exact=nonsense))
+ok('nothing but yes or no', control.prefs['exact'] is False)
+ask('/prefs', dict(exact=True))
+ok('and back to every pixel', control.prefs['exact'] is True)
+
 # ---- the drop test: one bean at a time, on the pretend machine
 was_virtual, control.virtual = control.virtual, True
 ok('the drop test starts', json.loads(ask('/start', dict(job='drop'))[2])['error'] is None)
@@ -630,8 +641,8 @@ ok('runs', until(lambda: json.loads(ask('/state')[2])['state'] == 'running'))
 ask('/stop', {})
 ok('stop over the page', free())
 ok('prefs are kept', json.loads(ask('/prefs', dict(standby=30))[2]) == dict(error=None)
-   and json.loads(ask('/state')[2])['prefs'] == dict(standby=30, collect=True, logo='raus', size=384)
-   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=True, logo='raus', size=384))
+   and json.loads(ask('/state')[2])['prefs'] == dict(standby=30, collect=True, logo='raus', size=384, exact=True)
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=True, logo='raus', size=384, exact=True))
 
 # the collected data over the page
 kept = json.loads(ask('/collected')[2])
@@ -658,9 +669,9 @@ ok('a count that cannot be right is refused, and the old one stays',
        dict(batch='data1', kept='10', out=[1, 0]), dict(batch='data1', kept=[1.5, 0], out=[1, 0]), dict(batch='data1', kept=[True, 0], out=[1, 0]),
        dict(batch='nothing', kept=[1, 0], out=[1, 0]), dict(batch='../collected/data1', kept=[1, 0], out=[1, 0]), dict()))
    and read('checked.json')['kept'] == [100, 2])
-ok('collecting can be switched off again', ask('/prefs', dict(collect=False))[0] == 200 and control.prefs == dict(standby=30, collect=False, logo='raus', size=384)
+ok('collecting can be switched off again', ask('/prefs', dict(collect=False))[0] == 200 and control.prefs == dict(standby=30, collect=False, logo='raus', size=384, exact=True)
    and ask('/prefs', dict(collect='yes'))[0] == 200 and control.prefs['collect'] is False
-   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=False, logo='raus', size=384) and Control().prefs == dict(standby=30, collect=False, logo='raus', size=384))
+   and json.load(open(os.path.join(DATA, 'prefs.json'))) == dict(standby=30, collect=False, logo='raus', size=384, exact=True) and Control().prefs == dict(standby=30, collect=False, logo='raus', size=384, exact=True))
 ok('the logo can be chosen, and only one that exists', ask('/prefs', dict(logo='ladn'))[0] == 200 and Control().prefs['logo'] == 'ladn'
    and ask('/prefs', dict(logo='x'))[0] == 200 and control.prefs['logo'] == 'ladn' and ask('/ladn.png')[1]['Content-Type'] == 'image/png'
    and ask('/prefs', dict(logo='raus'))[0] == 200 and control.prefs['logo'] == 'raus')

@@ -2998,6 +2998,14 @@ li.ok i {
   font-weight: 500;
 }
 
+.opt small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 400;
+  opacity: .75;
+}
+
 .opt button[aria-checked=true] {
   background: var(--b);
   color: var(--btx);
