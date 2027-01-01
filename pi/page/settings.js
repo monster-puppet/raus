@@ -21,9 +21,9 @@ const MACHINE_SLIDERS = {
 };
 // the four sliders of the trays: [name, least, most, step]
 const TRAY_SLIDERS = [
-  ['Tray 1, shakes per second', 42, 70, 1],
+  ['Tray 1, shakes per second', 1, 100, 1],
   ['Tray 1, strength', 0, 1, .05],
-  ['Tray 2, shakes per second', 42, 70, 1],
+  ['Tray 2, shakes per second', 1, 100, 1],
   ['Tray 2, strength', 0, 1, .05],
 ];
 // what the calibration does, in its order: [name, what it does]

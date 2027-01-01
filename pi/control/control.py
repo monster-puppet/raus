@@ -306,7 +306,7 @@ class Control:
     def set_trays(self, values):
         hz1, power1, hz2, power2 = [float(value) for value in values]
         between = lambda value, low, high: min(high, max(low, value))
-        self.tray = [between(hz1, 20, 90), between(power1, 0, 1), between(hz2, 20, 90), between(power2, 0, 1)]
+        self.tray = [between(hz1, 1, 100), between(power1, 0, 1), between(hz2, 1, 100), between(power2, 0, 1)]
 
     def test(self, wish):
         """One part on its own: the light, the trays, a puff of one valve, or the compressor for a moment.

@@ -1065,8 +1065,27 @@ li.now {
   initial-value: .5;
 }
 
-label.s {
-  container-type: inline-size;           /* only the sliders: small buttons are called .s too */
+/* A slider between its two buttons for one step less and one step more */
+.fine {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fine div {
+  flex: 1;
+  container-type: inline-size;
+}
+
+.fine button {
+  width: 52px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--thin);
+  font-size: 24px;
+  line-height: 1;
+  touch-action: none;
 }
 
 .s {
@@ -1094,7 +1113,7 @@ label.s {
 }
 
 input[type=range] {
-  grid-column: 1/-1;
+  display: block;
   width: 100%;
   height: 42px;
   margin: 0;
