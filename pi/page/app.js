@@ -7,6 +7,7 @@ import { drawConnections, loadLog, startConnections } from './connect.js';
 import { loadHistory } from './history.js';
 import { startKeyboard } from './keyboard.js';
 import { busy, machine, ownScreen, poll, pollLink, redraw } from './machine.js';
+import { markPart, startParts } from './parts.js';
 import { drawLeaving, rest, sheet, startPower } from './power.js';
 import { drawDrops } from './drop.js';
 import { chooseLook, drawCalibrateButton, drawCalibration, drawMenu, drawSliders, drawTrayButton, loadCollected, lookAtAir, makeSliders, startSettings } from './settings.js';
@@ -69,6 +70,7 @@ redraw.connections = () => {
 onShow.hist = onPeek.hist = loadHistory;
 onShow.con = pollLink;
 onShow.mach = () => {
+  markPart();
   pollNet();
   loadCollected();
   if (sub == 'soft') {
@@ -84,6 +86,7 @@ addEventListener('popstate', event => {
   show(...placeInAddress(), direction);
 });
 startSettings();
+startParts();
 startSorting();
 startConnections();
 startUpdate();

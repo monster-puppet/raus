@@ -6,11 +6,14 @@ import { show, tab } from './tabs.js';
 
 const FADE = 60000;               // milliseconds before standby in which the screen slowly gets darker
 const SHIELD = 40000;             // from here on it is so dark that a touch only brings the light back
+const LIGHT = 3700;               // milliseconds that the display takes until it shows something again
+const DAWN = 1300;                // and how long the picture takes to come up
 const HOME_AFTER = 120000;        // milliseconds without a touch after which the screen goes back to the tab Sort
 
 let used = Date.now();            // when the screen or a key was last touched
 let told = 0;                     // when the machine last heard that somebody is here
 let slept = 0;                    // when this screen sent itself to sleep
+let woken = 0;                    // when it woke up
 
 export function startPower() {
   $('pw').onclick = () => sheet(true);
@@ -77,8 +80,25 @@ function sleep() {
 function wake() {
   used = Date.now();
   slept = 0;
-  $('dark').hidden = true;
+  dawn();
   post('/screen', { on: true });
+}
+
+// The black goes away from the middle to the edges, and bright things come before dark ones. See .dawn in style.css.
+function dawn() {
+  if ($('dark').hidden) return;
+  woken = Date.now();
+  $('dark').hidden = true;
+  $('fade').classList.remove('on', 'shield');
+  if (still.matches) return;
+  for (const sheet of document.querySelectorAll('.dawn')) {
+    sheet.hidden = false;
+    sheet.animate([{ '--far': '0vmax' }, { '--far': '132vmax' }],
+      { delay: LIGHT, duration: DAWN, easing: 'cubic-bezier(.35,0,.3,1)', fill: 'both' }).onfinish = event => {
+      sheet.hidden = true;
+      event.target.cancel();
+    };
+  }
 }
 
 // The screen gets darker during the last minute before standby.
@@ -98,11 +118,12 @@ export function rest() {
   const needed = busy() || m.question || m.leaving || m.setup != null || gate && (gate.want || gate.code);
   if (!m.dark && !$('dark').hidden && Date.now() - slept > 1500) {
     used = Date.now();
-    $('dark').hidden = true;
+    dawn();
   }
   if (needed) {
     used = Date.now();
     $('dark').hidden = true;
+    for (const sheet of document.querySelectorAll('.dawn')) sheet.hidden = true;      // no show now: Stop has to be there at once
     if (m.dark) wake();
     $('fade').classList.remove('on', 'shield');
     return;
@@ -112,7 +133,7 @@ export function rest() {
     show('sort');
   }
   fade();
-  if (m.dark) $('dark').hidden = false;
+  if (m.dark) $('dark').hidden = Date.now() - woken < 1500;       // what the machine said may be from just before it woke up
   else if (m.prefs.standby && Date.now() - used > m.prefs.standby * 6e4) sleep();
 }
 

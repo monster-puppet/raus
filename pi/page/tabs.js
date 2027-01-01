@@ -2,6 +2,7 @@
 // taps, the back and forward buttons of the browser, and the address (#mach/wifi).
 import { $, icon, make, slideIn, still, stopSlideIn } from './dom.js';
 import { machine } from './machine.js';
+import { listParts } from './parts.js';
 
 // name of the section: [word on the tab, icon]
 export const TABS = {
@@ -92,6 +93,7 @@ export function arrange() {
 
 function choosePage(page) {
   for (const e of document.querySelectorAll('.sub')) e.hidden = e.id != 'm_' + page;
+  listParts(page);
 }
 
 // Makes a place ready to be seen beside the open one.

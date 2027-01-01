@@ -1,5 +1,11 @@
 # Changes
 
+## 2.7.29
+- Waking up from standby, the picture spreads from the middle to the edges, and bright parts come before dark ones
+- Settings > Machine and General: a list of what is on the page, with a mark for where you are. Tap a name to go there
+- The resolution of the cameras and the colour accuracy are together under Cameras
+- Round corners everywhere
+
 ## 2.7.28
 - Finding beans is faster, with exactly the same colours
 - Settings > Machine: the colour accuracy. Exact looks at every pixel of a bean, Fast at a quarter of them. Both settings of the cameras say how fast each choice is

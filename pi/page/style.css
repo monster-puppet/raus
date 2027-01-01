@@ -9,6 +9,7 @@
 
 :root {
   color-scheme: light;
+  --round: 14px;            /* the corners of everything: buttons, fields, cards, pictures */
   --cream: #f6ebd2;
   --bg: var(--cream);
   --ink: #111;
@@ -121,6 +122,7 @@ button:disabled {
 /* ---- Buttons */
 
 .b {
+  border-radius: var(--round);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -349,12 +351,12 @@ main {
 
 #sort .in {
   border-color: color-mix(in srgb,var(--ink) 22%,transparent);
-  border-radius: 14px;
+  border-radius: var(--round);
   background-color: color-mix(in srgb,var(--bg) 90%,transparent);
 }
 
 #sort .go .b {
-  border-radius: 14px;
+  border-radius: var(--round);
 }
 
 #sort .go .b.l:not(:hover) {
@@ -409,7 +411,7 @@ section {
   gap: 16px;
   align-items: center;
   padding: 16px 18px;
-  border-radius: 14px;
+  border-radius: var(--round);
   margin-bottom: 14px;
   background: var(--soft);
 }
@@ -534,6 +536,7 @@ section {
 }
 
 .pre select {
+  border-radius: 8px;
   padding: 6px 8px;
   border: 1px solid var(--thin);
   background: var(--bg);
@@ -607,7 +610,7 @@ section {
 
 .ph button {
   aspect-ratio: 1;
-  border-radius: 10px;
+  border-radius: var(--round);
   overflow: hidden;
   background: #24221f;
 }
@@ -630,7 +633,7 @@ section {
 .wz .sp video {
   width: 100%;
   aspect-ratio: 16/9;
-  border-radius: 14px;
+  border-radius: var(--round);
   background: #111;
   display: block;
 }
@@ -759,7 +762,7 @@ body.setup main {
 .wz .rm img {
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 10px;
+  border-radius: var(--round);
   display: block;
   background: var(--soft);
 }
@@ -803,7 +806,7 @@ body.setup #stop {
   height: 52px;
   padding: 0 16px;
   border: 1.5px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--round);
   background: none;
   font-size: 16px;
   appearance: none;
@@ -962,7 +965,7 @@ select.in option {
 
 .cams div {
   position: relative;
-  border-radius: 14px;
+  border-radius: var(--round);
   overflow: hidden;
   background: var(--night);
   aspect-ratio: 16/9;
@@ -1007,7 +1010,7 @@ select.in option {
 .pick button {
   text-align: left;
   padding: 20px;
-  border-radius: 14px;
+  border-radius: var(--round);
   background: var(--soft);
 }
 
@@ -1127,7 +1130,7 @@ li.now {
 .fine button {
   width: 52px;
   height: 42px;
-  border-radius: 12px;
+  border-radius: var(--round);
   background: var(--thin);
   font-size: 24px;
   line-height: 1;
@@ -1284,7 +1287,7 @@ input[type=range]::-moz-range-thumb {
   min-height: 48px;
   padding: 0 14px;
   border: 1.5px solid var(--thin);
-  border-radius: 12px;
+  border-radius: var(--round);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1341,7 +1344,7 @@ input[type=range]::-moz-range-thumb {
 .card {
   padding: 14px 18px;
   margin-bottom: 12px;
-  border-radius: 14px;
+  border-radius: var(--round);
   background: var(--soft);
 }
 
@@ -1362,7 +1365,7 @@ input[type=range]::-moz-range-thumb {
 .card .b {
   min-width: 132px;
   min-height: 52px;
-  border-radius: 14px;
+  border-radius: var(--round);
 }
 
 .card .sw.big {
@@ -1608,7 +1611,7 @@ input[type=range]::-moz-range-thumb {
 .gate {
   background: var(--box);
   color: var(--cream);
-  border-radius: 14px;
+  border-radius: var(--round);
   padding: 26px;
   margin-bottom: 28px;
 }
@@ -1694,6 +1697,7 @@ input[type=range]::-moz-range-thumb {
 }
 
 .rt button:before {
+  border-radius: 7px;
   content: "";
   flex: none;
   width: 24px;
@@ -1762,7 +1766,7 @@ details summary {
   align-items: center;
   background: var(--box);
   color: var(--cream);
-  border-radius: 14px;
+  border-radius: var(--round);
   padding: 20px;
 }
 
@@ -1812,7 +1816,7 @@ details summary {
   background: var(--bg);
   font-size: 20px;
   font-weight: 500;
-  border-radius: 6px;
+  border-radius: 10px;
 }
 
 #kbd button.w {
@@ -1908,7 +1912,7 @@ body.setup #pw {
   width: min(420px,100%);
   background: var(--bg);
   border: 1px solid var(--thin);
-  border-radius: 14px;
+  border-radius: var(--round);
   padding: 24px;
   display: grid;
   gap: 10px;
@@ -1951,6 +1955,29 @@ body.setup #pw {
   max-width: none;
   background: #000;
   cursor: none;
+}
+
+/* The screen wakes up from the middle to the edges, and what is bright comes before what is dark: color-burn with black
+   leaves nothing of a colour, and the lighter the grey gets, the darker are the colours that come through. White changes nothing.
+   --far is how far the light has come. The second sheet is plain black: it hides what is purely white until the light comes. */
+@property --far {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.dawn {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  max-width: none;          /* it also catches touches: nobody should press what cannot be seen yet */
+  background: radial-gradient(circle,#fff calc(var(--far) - 60vmax),#000 var(--far));
+  mix-blend-mode: color-burn;
+}
+
+.dawn.night {
+  background: radial-gradient(circle,transparent calc(var(--far) - 26vmax),#000 var(--far));
+  mix-blend-mode: normal;
 }
 
 #bye {
@@ -2104,7 +2131,7 @@ body.setup #pw {
 
   body:not(.setup) #stop {
     height: 90px;
-    border-radius: 14px;
+    border-radius: var(--round);
   }
 
   body:not(.setup) #stop[hidden],
@@ -2759,7 +2786,7 @@ li.ok i {
 }
 
 #tcams .cams div {
-  border-radius: 8px;
+  border-radius: var(--round);
 }
 
 #tcams .cams img {
@@ -2833,7 +2860,7 @@ li.ok i {
 
 #plist .li {
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--round);
   background: var(--soft);
   padding: 0 18px;
 }
@@ -2867,7 +2894,7 @@ li.ok i {
   text-align: left;
   padding: 0 18px;
   min-height: 96px;
-  border-radius: 14px;
+  border-radius: var(--round);
   background: var(--soft);
   min-width: 0;
 }
@@ -2922,7 +2949,7 @@ li.ok i {
   height: auto;
   margin-top: -14px;
   padding: 0 12px;
-  border-radius: 14px;
+  border-radius: var(--round);
   color: var(--orin);
   font-size: 14px;
   font-weight: 600;
@@ -2976,6 +3003,80 @@ li.ok i {
   max-width: none;
 }
 
+/* The list beside a long page: what is on it, and where we are. See parts.js */
+#parts button {
+  font-weight: 500;
+  color: var(--dim);
+  transition: color .2s, border-color .2s;
+}
+
+#parts [aria-current] {
+  color: var(--ink);
+  border-color: var(--or);
+}
+
+@media (min-width: 760px) {
+  .long {
+    display: grid;
+    grid-template-columns: 190px minmax(0,1fr);
+    gap: 40px;
+  }
+
+  .long #side {
+    position: sticky;
+    top: 10px;
+    align-self: start;
+  }
+
+  .long .sub {
+    max-width: 760px;
+    padding-top: 4px;
+  }
+
+  #parts button {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 0 0 16px;
+    border-left: 4px solid var(--thin);
+    text-align: left;
+    font-size: 17px;
+  }
+
+  #parts [aria-current] {
+    border-color: var(--or);
+  }
+}
+
+@media (max-width: 759px) {
+  .long #side {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 calc(-1*var(--rim)) 14px;
+    padding: 0 var(--rim);
+    background: var(--bg);
+  }
+
+  #parts {
+    position: relative;
+    display: flex;
+    gap: 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #parts button {
+    flex: none;
+    min-height: 44px;
+    border-bottom: 3px solid transparent;
+  }
+
+  #parts [aria-current] {
+    border-color: var(--or);
+  }
+}
+
 .gap {
   margin-bottom: 18px;
 }
@@ -2993,7 +3094,7 @@ li.ok i {
 
 .opt button {
   min-height: 64px;
-  border-radius: 14px;
+  border-radius: var(--round);
   background: var(--soft);
   font-weight: 500;
 }

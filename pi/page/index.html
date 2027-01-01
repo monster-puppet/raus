@@ -29,6 +29,7 @@
   <link rel="modulepreload" href="/page/keyboard.js">
   <link rel="modulepreload" href="/page/machine.js">
   <link rel="modulepreload" href="/page/panes.js">
+  <link rel="modulepreload" href="/page/parts.js">
   <link rel="modulepreload" href="/page/power.js">
   <link rel="modulepreload" href="/page/pull.js">
   <link rel="modulepreload" href="/page/ripple.js">
@@ -229,7 +230,10 @@
         <button class="it more" id="again_"><div><b>Guided setup</b><small>Walks you through everything again, step by step.</small></div><svg class="i"><use href="#next_"/></svg></button>
       </div>
       <div id="subs" hidden>
-        <button class="bk" id="mback"><svg class="i"><use href="#back"/></svg>Settings</button>
+        <div id="side">
+          <button class="bk" id="mback"><svg class="i"><use href="#back"/></svg>Settings</button>
+          <div id="parts" role="navigation" aria-label="On this page" hidden></div>
+        </div>
         <div class="sub" id="m_cal">
           <div class="two">
             <div>
@@ -253,10 +257,11 @@
             </div>
             <div id="trays"></div>
           </div>
-          <h2 style="margin-top:30px">Camera resolution</h2>
+          <h2 style="margin-top:30px">Cameras</h2>
+          <h3>Resolution</h3>
           <p class="dim gap">Small pictures are faster, large ones show more.</p>
           <div class="opt" id="size" role="radiogroup" aria-label="Camera resolution"></div>
-          <h2 style="margin-top:30px">Colour accuracy</h2>
+          <h3 style="margin-top:24px">Colour accuracy</h3>
           <p class="dim gap">Exact looks at every pixel of a bean. Fast looks at a quarter of them.</p>
           <div class="opt" id="exact" role="radiogroup" aria-label="Colour accuracy"></div>
         </div>
@@ -452,6 +457,8 @@
   </div>
   <div id="fade"></div>
   <div id="dark" hidden></div>
+  <div class="dawn" hidden></div>
+  <div class="dawn night" hidden></div>
   <div id="kbd" hidden aria-hidden="true"></div>
   <div id="bye" role="alert" hidden>
     <h1></h1>
