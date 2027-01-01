@@ -149,11 +149,21 @@ function prepare() {
 function born(t, pale) {
   lane = (lane + 3) % 7;
   if (pale) row = (row + 1) % 3;
-  beans.push({ t, p: pale, i: lane, r: row, v: width * (.34 + chance() * .012), c: pale ? 2 : chance() * 2 | 0 });
+  // every bean lies differently, turns slowly, and is a little off its lane: otherwise they look like a pattern
+  const loose = { a: chance() * 6.3, turn: (chance() - .5) * 1.6, off: (chance() - .5) * size * .5, big: .88 + chance() * .24 };
+  beans.push({ ...loose, t, p: pale, i: lane, r: row, v: width * (.34 + chance() * .012), c: pale ? 2 : chance() * 2 | 0 });
 }
 
 function put(image, x, y, w, h = w) {
   pen.drawImage(image, x - w / 2, y - h / 2, w, h);
+}
+
+function putBean(bean, image, x, y, w, t) {
+  pen.save();
+  pen.translate(x, y + bean.off);
+  pen.rotate(bean.a + bean.turn * (t - bean.t));
+  put(image, 0, 0, w * bean.big);
+  pen.restore();
 }
 
 // The picture at the second t.
@@ -181,7 +191,7 @@ function paint(t) {
     const fromGate = Math.abs(x - gate);
     if (x > width + 14) return false;
     if (!bean.p) {
-      put(beanPictures[bean.c], x, goodPath(bean.i, x), size * 2);
+      putBean(bean, beanPictures[bean.c], x, goodPath(bean.i, x), size * 2, t);
       return true;
     }
     const y = x > gate ? palePath(bean.i, bean.r, x) : goodPath(bean.i, x);
@@ -190,10 +200,10 @@ function paint(t) {
       bean.h = 1;
       puffs.push(t);
     }
-    put(beanPictures[2], x, y, size * (2.5 + .7 * clamp(1 - fromGate / (width * .09))));
+    putBean(bean, beanPictures[2], x, y, size * (2.5 + .7 * clamp(1 - fromGate / (width * .09))), t);
     if (ring) {
       pen.globalAlpha = ring;
-      put(ringPicture, x, y, size * 2.4);
+      put(ringPicture, x, y + bean.off, size * 2.4);
       pen.globalAlpha = 1;
     }
     return true;

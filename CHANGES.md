@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.26
+- The beans on the sorting picture lie and turn differently, each in its own way
+
 ## 2.7.25
 - The photo fills the whole start screen, in the colours of the look
 - While sorting, the beans fly over the photo instead of in a black box
