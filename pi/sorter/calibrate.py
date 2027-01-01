@@ -6,7 +6,7 @@ fill in, and `say`, a function for one line of text to the owner.
 import numpy as np
 
 from . import questions
-from .core import Sorter
+from .core import DEFAULT, Sorter
 from .geometry import S_JET
 from .tracker import Track
 
@@ -54,18 +54,19 @@ def trays(machine, cal, say):
     """Looks for the speed at which each tray moves the most beans with the same small pulse."""
     sorter = Sorter(machine, cal, 'watch')
     count = lambda: sorter.tracker.count
-    machine.trays(50, 0.30, 50, 0.6)
+    usual = DEFAULT['hz']
+    machine.trays(usual[0], 0.30, usual[1], 0.6)
     run(machine, sorter, 4.0)
     if count() < 5:
-        machine.trays(50, 0.7, 50, 0.8)
+        machine.trays(usual[0], 0.7, usual[1], 0.8)
         run(machine, sorter, 5.0)
         if count() < 5:
             raise Problem('No beans arrive. Is the hopper filled and the gate open?')
     found = []
     for tray in (1, 0):                                # tray 2 first: it must always be the faster one
         measured = []
-        for hz in range(42, 71, 3):
-            speeds = [50.0, cal['hz'][1]]
+        for hz in range(int(usual[tray]) - 8, int(usual[tray]) + 21, 3):
+            speeds = [usual[0], cal['hz'][1]]
             speeds[tray] = hz
             power = [0.30, 0.45] if tray else [0.22, 0.7]
             machine.trays(speeds[0], power[0], speeds[1], power[1])
@@ -75,7 +76,7 @@ def trays(machine, cal, say):
             measured.append((hz, (count() - before) / 2.0))
         hz, rate = np.array(measured).T
         weight = np.clip(rate - rate.max() * 0.5, 0, None)
-        peak = float((hz * weight).sum() / weight.sum()) if weight.sum() > 0 else 50.0
+        peak = float((hz * weight).sum() / weight.sum()) if weight.sum() > 0 else usual[tray]
         cal['hz'][tray] = round(peak - 2.0, 1)
         found.append(f'tray {tray + 1} shakes best at {peak:.0f} per second')
     say('Trays: ' + ', '.join(found))

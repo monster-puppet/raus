@@ -40,7 +40,7 @@ class Twin:
         self.missed = 0.01             # how often a camera does not see a bean
 
         # the trays: at which speed each one shakes best, and how many beans tray 1 moves
-        self.resonance = [rng.uniform(48, 64), rng.uniform(50, 66)]
+        self.resonance = [rng.uniform(34, 50), rng.uniform(50, 66)]
         self.feed = rng.uniform(0.8, 1.25)
         self.tray_command = (50, 0, 50, 0)
 

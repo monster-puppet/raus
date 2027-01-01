@@ -1,5 +1,8 @@
 # Changes
 
+## 2.7.24
+- The upper tray shakes 36 times per second, and the calibration looks for its best speed around that
+
 ## 2.7.22
 - Every slider has a button on each side for exactly one step. Held down, it goes on slowly
 - The tray test under Settings > Machine also goes from 1 to 100 shakes per second

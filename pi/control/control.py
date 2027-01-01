@@ -86,10 +86,10 @@ class Control:
         self.prefs = dict(standby=10, collect=False, logo='raus')  # small things about the machine that have nothing to do with sorting
         self.collected = Collected(os.path.join(self.folder, 'collected'))     # data for working on the machine, if prefs['collect']
         self.roast = 'medium'                  # what is in the hopper of the pretend machine
-        self.tray = [50.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
+        self.tray = [36.0, 0.3, 50.0, 0.6]     # the sliders of the tray test: speed and power of tray 1, then of tray 2
         self.light = False                     # the light, as the page Test wants it
         self.pumping = False                   # the compressor runs for the page Test
-        self.shake = dict(on=[False, False], hz=50.0, power=0.5)     # the trays, as the page Test wants them
+        self.shake = dict(on=[False, False], hz=36.0, power=0.5)     # the trays, as the page Test wants them
         self.tests = None                      # what the page Test still wants to try. None: that job takes nothing more
         self.testing = threading.Lock()
         self.leaving = None                    # 'off' or 'restart' while the Pi is being switched off
